@@ -158,3 +158,25 @@ enum TsType {R_REQ, W_REQ, P_REQ, XP_REQ};
 #define UINT64_MAX 		18446744073709551615UL
 #endif // UINT64_MAX
 
+#ifdef CHCORE
+struct drand48_data
+  {
+    unsigned short int __x[3];	/* Current state.  */
+    unsigned short int __old_x[3]; /* Old state.  */
+    unsigned short int __c;	/* Additive const. in congruential formula.  */
+    unsigned short int __init;	/* Flag for initializing.  */
+    __extension__ unsigned long long int __a;	/* Factor in congruential
+						   formula.  */
+  };
+
+int
+drand48_r (struct drand48_data *buffer, double *result);
+
+int
+lrand48_r (struct drand48_data *buffer, long int *result);
+
+int
+srand48_r (long int seedval, struct drand48_data *buffer);
+
+#endif
+

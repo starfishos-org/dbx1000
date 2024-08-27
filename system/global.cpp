@@ -68,3 +68,39 @@ UInt32 g_cust_per_dist = 2000;
 UInt32 g_max_items = 100000;
 UInt32 g_cust_per_dist = 3000;
 #endif
+
+#ifdef CHCORE
+int
+drand48_r (struct drand48_data *buffer, double *result)
+{
+	if (buffer == NULL)
+   return -1;
+	*result = drand48();
+  return 0;
+}
+
+int
+lrand48_r (struct drand48_data *buffer, long int *result)
+{
+  /* Be generous for the arguments, detect some errors.  */
+  if (buffer == NULL)
+   return -1;
+	*result = lrand48();
+  return 0;
+}
+
+int
+srand48_r (long int seedval, struct drand48_data *buffer)
+{
+  /* The standards say we only have 32 bits.  */
+  if (sizeof (long int) > 4)
+    seedval &= 0xffffffffl;
+  buffer->__x[2] = seedval >> 16;
+  buffer->__x[1] = seedval & 0xffffl;
+  buffer->__x[0] = 0x330e;
+  buffer->__a = 0x5deece66dull;
+  buffer->__c = 0xb;
+  buffer->__init = 1;
+  return 0;
+}
+#endif
