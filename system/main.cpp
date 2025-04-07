@@ -20,6 +20,11 @@ void parser(int argc, char * argv[]);
 int main(int argc, char* argv[])
 {
 	parser(argc, argv);
+
+	#ifdef CHCORE
+		set_affinity(0);
+		usys_yield();
+	#endif
 	
 	mem_allocator.init(g_part_cnt, MEM_SIZE / g_part_cnt); 
 	stats.init();
@@ -103,6 +108,7 @@ int main(int argc, char* argv[])
 	} else {
 		((TestWorkload *)m_wl)->summarize();
 	}
+	std::cout << "done" << std::endl;
 	return 0;
 }
 

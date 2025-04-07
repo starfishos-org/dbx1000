@@ -15,12 +15,17 @@
 
 RC tpcc_wl::init() {
 	workload::init();
-	string path = "./";
-#if TPCC_SMALL
-	path += "TPCC_short_schema.txt";
-#else
-	path += "TPCC_full_schema.txt";
-#endif
+	string path;
+	#ifdef CHCORE
+		path = "./";
+	#else
+		path = "./benchmarks/";
+	#endif
+	#if TPCC_SMALL
+		path += "TPCC_short_schema.txt";
+	#else
+		path += "TPCC_full_schema.txt";
+	#endif
 	cout << "reading schema file: " << path << endl;
 	init_schema( path.c_str() );
 	cout << "TPCC schema initialized" << endl;

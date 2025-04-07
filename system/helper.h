@@ -210,17 +210,20 @@ private:
 };
 
 inline void set_affinity(uint64_t thd_id) {
-	// return;
+	#ifdef CHCORE
+		// uint64_t a = thd_id % (SOCKET_CNT * CORE_CNT_PER_SOCKET);
+		// uint64_t processor_id = a / 10 + (a % 10) * 4;
+		// processor_id += (thd_id / 40) * 40;
+
+		cpu_set_t  mask;
+		CPU_ZERO(&mask);
+		CPU_SET(thd_id % CORE_PER_NUMA, &mask);
+		sched_setaffinity(-2, sizeof(cpu_set_t), &mask);
+		usys_yield();
+	#endif
 	/*
 	// TOOD. the following mapping only works for swarm
 	// which has 4-socket, 10 physical core per socket, 
 	// 80 threads in total with hyper-threading
-	uint64_t a = thd_id % 40;
-	uint64_t processor_id = a / 10 + (a % 10) * 4;
-	processor_id += (thd_id / 40) * 40;
 	*/
-	cpu_set_t  mask;
-	CPU_ZERO(&mask);
-	CPU_SET(thd_id, &mask);
-	sched_setaffinity(0, sizeof(cpu_set_t), &mask);
 }

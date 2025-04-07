@@ -12,7 +12,6 @@
 #include "tpcc_query.h"
 #include "mem_alloc.h"
 #include "test.h"
-#include <chcore/syscall.h>
 
 void thread_t::init(uint64_t thd_id, workload * workload) {
 	_thd_id = thd_id;
@@ -40,8 +39,7 @@ RC thread_t::run() {
 		mem_allocator.register_thread(_thd_id);
 	}
 
-	set_affinity(get_thd_id() + 8);
-	usys_yield();
+	set_affinity(get_thd_id());
 
 	pthread_barrier_wait( &warmup_bar );
 	stats.init(get_thd_id());
@@ -199,7 +197,6 @@ RC thread_t::run() {
 				assert( _wl->sim_done);
 	    }
 	    if (_wl->sim_done) {
-				fprintf(stderr, "[%d] thread %ld finished\n", __LINE__, get_thd_id());
    		    return FINISH;
    		}
 	}

@@ -117,8 +117,8 @@
 #define FIRST_PART_LOCAL 			true
 #define MAX_TUPLE_SIZE				1024 // in bytes
 // ==== [YCSB] ====
-#define INIT_PARALLELISM			40
-#define SYNTH_TABLE_SIZE 			(1024 * 10)
+#define INIT_PARALLELISM			24
+#define SYNTH_TABLE_SIZE 			(1024 * 2520 * 2)
 #define ZIPF_THETA 					0.6
 #define READ_PERC 					0.9
 #define WRITE_PERC 					0.1
@@ -218,5 +218,7 @@ extern TestCases					g_test_case;
 #define TS_CAS						2
 #define TS_HW						3
 #define TS_CLOCK					4
+
+#define CORE_PER_NUMA 48
 
 #endif

@@ -9,7 +9,12 @@
 RC TestWorkload::init() {
 	workload::init();
 	string path;
-	path = "./TEST_schema.txt";
+	#ifdef CHCORE
+		path = "./";
+	#else
+		path = "./benchmarks/";
+	#endif
+	path += "TEST_schema.txt";
 	init_schema( path.c_str() );
 
 	init_table();

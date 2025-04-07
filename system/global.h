@@ -29,6 +29,10 @@
 #include "carbon_user.h"
 #endif
 
+#ifdef CHCORE
+#include <chcore/syscall.h>
+#endif
+
 using namespace std;
 
 class mem_alloc;
@@ -109,6 +113,8 @@ extern bool g_wh_update;
 extern char * output_file;
 extern UInt32 g_max_items;
 extern UInt32 g_cust_per_dist;
+
+extern UInt32 g_core_per_numa;
 
 enum RC { RCOK, Commit, Abort, WAIT, ERROR, FINISH};
 

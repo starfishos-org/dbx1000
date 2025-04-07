@@ -208,11 +208,11 @@ RC tpcc_txn_man::run_payment(tpcc_query * query) {
 	}
 	
 	char h_data[25];
-	strncpy(h_data, w_name, 10);
+	strncpy(h_data, w_name, 20);
 	int length = strlen(h_data);
 	if (length > 10) length = 10;
 	strcpy(&h_data[length], "    ");
-	strncpy(&h_data[length + 4], d_name, 10);
+	strncpy(&h_data[length + 4], d_name, 20);
 	h_data[length+14] = '\0';
 	/*=============================================================================+
 	  EXEC SQL INSERT INTO

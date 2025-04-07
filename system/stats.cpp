@@ -177,12 +177,14 @@ void Stats::print() {
 		fclose(outf);
 	}
 	printf("[summary] txn_cnt=%ld, abort_cnt=%ld"
-		", run_time=%f, time_wait=%f, time_ts_alloc=%f"
-		", time_man=%f, time_index=%f, time_abort=%f, time_cleanup=%f, latency=%f"
-		", deadlock_cnt=%ld, cycle_detect=%ld, dl_detect_time=%f, dl_wait_time=%f"
-		", time_query=%f, debug1=%f, debug2=%f, debug3=%f, debug4=%f, debug5=%f\n", 
+	 	"\nthp=%.2f"
+		"\nrun_time=%f, time_wait=%f, time_ts_alloc=%f"
+		"\ntime_man=%f, time_index=%f, time_abort=%f, time_cleanup=%f, latency=%f"
+		"\ndeadlock_cnt=%ld, cycle_detect=%ld, dl_detect_time=%f, dl_wait_time=%f"
+		"\ntime_query=%f, debug1=%f, debug2=%f, debug3=%f, debug4=%f, debug5=%f\n", 
 		total_txn_cnt, 
 		total_abort_cnt,
+		(total_txn_cnt / 1000) * g_thread_cnt / (total_run_time / BILLION),
 		total_run_time / BILLION,
 		total_time_wait / BILLION,
 		total_time_ts_alloc / BILLION,

@@ -21,11 +21,20 @@ int ycsb_wl::next_tid;
 RC ycsb_wl::init() {
 	workload::init();
 	next_tid = 0;
-	string path = "./YCSB_schema.txt";
+	string path;
+	#ifdef CHCORE
+		path = "./";
+	#else
+		path = "./benchmarks/";
+	#endif
+	path += "YCSB_schema.txt";
 	init_schema( path );
 	
-	// init_table_parallel();
-	init_table();
+	// #ifdef CHCORE
+	// init_table();
+	// #else
+	init_table_parallel();
+	// #endif
 	return RCOK;
 }
 
