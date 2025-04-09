@@ -15,8 +15,6 @@ if(CMAKE_C_COMPILER MATCHES "musl-gcc")
     set(OS CHCORE)
 endif()
 
-message(STATUS "OS: ${OS}")
-
 # include header files
 
 # lib files
