@@ -115,6 +115,10 @@ void parser(int argc, char * argv[]) {
 			i++;
 			output_file = argv[i];
 		}
+		else if (argv[i][1] == 'i') {
+			i++;
+			thread_bind_cpu_list_filename = argv[i];
+		}
 		else if (argv[i][1] == 'h') {
 			print_usage();
 			exit(0);
@@ -133,4 +137,10 @@ void parser(int argc, char * argv[]) {
 	}
 	if (g_thread_cnt < g_init_parallelism)
 		g_init_parallelism = g_thread_cnt;
+
+	if (thread_bind_cpu_list_filename.empty()) {
+		thread_bind_cpu_list_filename = "dbx1000_bind_cpu.txt";
+	}
+	std::cout << "thread_bind_cpu_list_filename: " << thread_bind_cpu_list_filename << std::endl;
+	parse_cpu_bind_file(thread_bind_cpu_list_filename);
 }

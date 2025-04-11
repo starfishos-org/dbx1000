@@ -38,8 +38,12 @@ RC thread_t::run() {
 	if (warmup_finish) {
 		mem_allocator.register_thread(_thd_id);
 	}
-
-	set_affinity(get_thd_id());
+	
+	if (external_thread_bind_cpu) {
+		set_affinity(thread_bind_cpu_list[get_thd_id()]);
+	} else {
+		set_affinity(get_thd_id());
+	}
 
 	pthread_barrier_wait( &warmup_bar );
 	stats.init(get_thd_id());

@@ -3,6 +3,10 @@
 #include "mem_alloc.h"
 #include "time.h"
 
+std::vector<int> thread_bind_cpu_list;
+bool external_thread_bind_cpu = false;
+std::string thread_bind_cpu_list_filename;
+
 bool itemid_t::operator==(const itemid_t &other) const {
 	return (type == other.type && location == other.location);
 }
@@ -104,4 +108,70 @@ uint64_t myrand::next() {
 	seed = (seed * 1103515247UL + 12345UL) % (1UL<<63);
 	return (seed / 65537) % RAND_MAX;
 }
+
+int parse_cpu_bind_file(const std::string& filename) {
+    std::ifstream file(filename);
+    if (!file.is_open()) {
+        std::cerr << "Failed to open CPU bind file: " << filename << std::endl;
+        return -1;
+    }
+
+		external_thread_bind_cpu = true;
+
+    std::string line;
+    if (std::getline(file, line)) {
+        std::istringstream iss(line);
+        std::string token;
+        while (std::getline(iss, token, ',')) {
+            // 去除前后空白
+            token.erase(0, token.find_first_not_of(" \t"));
+            token.erase(token.find_last_not_of(" \t") + 1);
+
+            size_t dash_pos = token.find('-');
+            if (dash_pos != std::string::npos) {
+                try {
+                    int start = std::stoi(token.substr(0, dash_pos));
+                    int end = std::stoi(token.substr(dash_pos + 1));
+                    if (start > end) {
+                        std::cerr << "Invalid range: " << token << std::endl;
+                        continue;
+                    }
+                    for (int i = start; i <= end; ++i) {
+                        thread_bind_cpu_list.push_back(i);
+                    }
+                } catch (const std::exception& e) {
+                    std::cerr << "Invalid range token: " << token << " (" << e.what() << ")" << std::endl;
+                    continue;
+                }
+            } else {
+                try {
+                    int cpu = std::stoi(token);
+                    thread_bind_cpu_list.push_back(cpu);
+                } catch (const std::exception& e) {
+                    std::cerr << "Invalid number: " << token << " (" << e.what() << ")" << std::endl;
+                    continue;
+                }
+            }
+        }
+    }
+
+    if (thread_bind_cpu_list.empty()) {
+        std::cerr << "No CPU bind data found\n";
+        return -1;
+    }
+
+    if (thread_bind_cpu_list.size() < static_cast<size_t>(g_thread_cnt)) {
+        std::cerr << "CPU bind file size is less than thread number\n";
+        return -1;
+    }
+
+    std::cerr << "bind " << thread_bind_cpu_list.size() << " cpu: ";
+    for (int cpu : thread_bind_cpu_list) {
+        std::cerr << cpu << " ";
+    }
+    std::cerr << std::endl;
+
+    return 0;
+}
+
 

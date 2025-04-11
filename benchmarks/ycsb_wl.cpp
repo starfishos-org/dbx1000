@@ -115,7 +115,11 @@ void ycsb_wl::init_table_parallel() {
 void * ycsb_wl::init_table_slice() {
 	UInt32 tid = ATOM_FETCH_ADD(next_tid, 1);
 	// set cpu affinity
-	set_affinity(tid);
+	if (external_thread_bind_cpu) {
+		set_affinity(thread_bind_cpu_list[tid]);
+	} else {
+		set_affinity(tid);
+	}
 
 	mem_allocator.register_thread(tid);
 	RC rc;

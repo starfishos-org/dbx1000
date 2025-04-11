@@ -5,6 +5,9 @@
 #include <stdint.h>
 #include "global.h"
 
+extern std::vector<int> thread_bind_cpu_list;
+extern bool external_thread_bind_cpu;
+extern std::string thread_bind_cpu_list_filename;
 
 /************************************************/
 // atomic operations
@@ -217,7 +220,7 @@ inline void set_affinity(uint64_t thd_id) {
 
 		cpu_set_t  mask;
 		CPU_ZERO(&mask);
-		CPU_SET(thd_id % CORE_PER_NUMA, &mask);
+		CPU_SET(thd_id, &mask);
 		sched_setaffinity(-2, sizeof(cpu_set_t), &mask);
 		usys_yield();
 	#endif
@@ -227,3 +230,5 @@ inline void set_affinity(uint64_t thd_id) {
 	// 80 threads in total with hyper-threading
 	*/
 }
+
+int parse_cpu_bind_file(const std::string& filename);

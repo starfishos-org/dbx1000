@@ -52,6 +52,7 @@ if (${OS} STREQUAL "CHCORE")
     rundb-copy-data
     COMMAND rsync -a ${CMAKE_CURRENT_BINARY_DIR}/rundb ${build_ramdisk_dir}/rundb.bin
     COMMAND rsync -a ${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/*.txt ${build_ramdisk_dir}/
+    COMMAND rsync -a ${CMAKE_CURRENT_SOURCE_DIR}/dbx1000_bind_cpu_chcore.txt ${build_ramdisk_dir}/dbx1000_bind_cpu.txt
     DEPENDS rundb
   )
   add_dependencies(ramdisk rundb-copy-data)
