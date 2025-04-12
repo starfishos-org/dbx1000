@@ -3,3 +3,4 @@
 rundb
 build
 *bind_cpu*.txt
+.cache
