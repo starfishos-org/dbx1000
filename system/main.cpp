@@ -22,7 +22,11 @@ int main(int argc, char* argv[])
 	parser(argc, argv);
 
 	#ifdef CHCORE
-		set_affinity(0);
+		if (external_thread_bind_cpu) {
+			set_affinity(thread_bind_cpu_list[0]);
+		} else {
+			set_affinity(0);
+		}
 		usys_yield();
 	#endif
 	
