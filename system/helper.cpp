@@ -116,7 +116,7 @@ int parse_cpu_bind_file(const std::string& filename) {
         return -1;
     }
 
-		external_thread_bind_cpu = true;
+    external_thread_bind_cpu = true;
 
     std::string line;
     if (std::getline(file, line)) {

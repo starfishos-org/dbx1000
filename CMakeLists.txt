@@ -59,6 +59,7 @@ else()
   add_library(jemalloc STATIC IMPORTED)
   set_property(TARGET jemalloc PROPERTY IMPORTED_LOCATION ${CMAKE_CURRENT_SOURCE_DIR}/libs/libjemalloc.a)
   target_link_libraries(rundb PRIVATE jemalloc)
+  target_link_options(rundb PRIVATE -static)
   add_custom_command(
     TARGET rundb POST_BUILD
     COMMAND rsync -a ${CMAKE_CURRENT_BINARY_DIR}/rundb ${CMAKE_CURRENT_SOURCE_DIR}

@@ -26,8 +26,8 @@ int main(int argc, char* argv[])
 			set_affinity(thread_bind_cpu_list[0]);
 		} else {
 			set_affinity(0);
+			usys_yield();
 		}
-		usys_yield();
 	#endif
 	
 	mem_allocator.init(g_part_cnt, MEM_SIZE / g_part_cnt); 
