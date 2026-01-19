@@ -7,6 +7,10 @@ std::vector<int> thread_bind_cpu_list;
 bool external_thread_bind_cpu = false;
 std::string thread_bind_cpu_list_filename;
 
+int get_bind_cpu_id(int tid) {
+	return external_thread_bind_cpu ? thread_bind_cpu_list[tid % g_thread_cnt] : tid;
+}
+
 bool itemid_t::operator==(const itemid_t &other) const {
 	return (type == other.type && location == other.location);
 }

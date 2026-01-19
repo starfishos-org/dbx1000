@@ -55,11 +55,9 @@ Query_queue::threadInitQuery(void * This) {
 	uint32_t tid = ATOM_FETCH_ADD(_next_tid, 1);
 	// set cpu affinity
 	#ifdef CHCORE
-		if (external_thread_bind_cpu) {
-			set_affinity(thread_bind_cpu_list[tid]);
-		} else {
-			set_affinity(tid);
-		}
+		int aff = get_bind_cpu_id(tid);
+		set_affinity(aff);
+		printf("query thread bind cpu %d\n", aff);
 	#endif
 
 	query_queue->init_per_thread(tid);

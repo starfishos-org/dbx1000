@@ -393,6 +393,11 @@ tpcc_wl::init_permutation(uint64_t * perm_c_id, uint64_t wid) {
 void * tpcc_wl::threadInitWarehouse(void * This) {
 	tpcc_wl * wl = (tpcc_wl *) This;
 	int tid = ATOM_FETCH_ADD(wl->next_tid, 1);
+	#ifdef CHCORE
+		int aff = get_bind_cpu_id(tid);
+		set_affinity(aff);
+		printf("threadInitWarehouse thread bind cpu %d\n", aff);
+	#endif
 	uint32_t wid = tid + 1;
 	tpcc_buffer[tid] = (drand48_data *) _mm_malloc(sizeof(drand48_data), 64);
 	assert((uint64_t)tid < g_num_wh);

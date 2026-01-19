@@ -9,6 +9,8 @@ extern std::vector<int> thread_bind_cpu_list;
 extern bool external_thread_bind_cpu;
 extern std::string thread_bind_cpu_list_filename;
 
+int get_bind_cpu_id(int tid);
+
 /************************************************/
 // atomic operations
 /************************************************/

@@ -14,6 +14,12 @@ void * f(void *);
 
 thread_t ** m_thds;
 
+#ifdef CHCORE
+extern "C" {
+	extern int usys_print_vmspace_stats(void);
+}
+#endif
+
 // defined in parser.cpp
 void parser(int argc, char * argv[]);
 
@@ -22,12 +28,9 @@ int main(int argc, char* argv[])
 	parser(argc, argv);
 
 	#ifdef CHCORE
-		if (external_thread_bind_cpu) {
-			set_affinity(thread_bind_cpu_list[0]);
-		} else {
-			set_affinity(0);
-			usys_yield();
-		}
+		int aff = get_bind_cpu_id(0);
+		set_affinity(aff);
+		printf("main thread bind cpu %d\n", aff);
 	#endif
 	
 	mem_allocator.init(g_part_cnt, MEM_SIZE / g_part_cnt); 
@@ -52,6 +55,9 @@ int main(int argc, char* argv[])
 	}
 	m_wl->init();
 	printf("workload initialized!\n");
+	#ifdef CHCORE
+	usys_print_vmspace_stats();
+	#endif
 	
 	uint64_t thd_cnt = g_thread_cnt;
 	pthread_t p_thds[thd_cnt - 1];

@@ -20,9 +20,9 @@
 // # of transactions to run for warmup
 #define WARMUP						0
 // YCSB or TPCC
-#define WORKLOAD 					YCSB
+#define WORKLOAD 					TPCC
 // print the transaction latency distribution
-#define PRT_LAT_DISTR				false
+#define PRT_LAT_DISTR				true
 #define STATS_ENABLE				true
 #define TIME_ENABLE					true 
 
@@ -43,7 +43,7 @@
 /***********************************************/
 // WAIT_DIE, NO_WAIT, DL_DETECT, TIMESTAMP, MVCC, HEKATON, HSTORE, OCC, VLL, TICTOC, SILO
 // TODO TIMESTAMP does not work at this moment
-#define CC_ALG 						NO_WAIT
+#define CC_ALG 						TICTOC
 #define ISOLATION_LEVEL 			SERIALIZABLE
 
 // all transactions acquire tuples according to the primary key order.
@@ -137,7 +137,7 @@
 // are not modeled.
 #define TPCC_ACCESS_ALL 			false 
 #define WH_UPDATE					true
-#define NUM_WH 						1
+#define NUM_WH 						24
 //
 enum TPCCTxnType {TPCC_ALL, 
 				TPCC_PAYMENT, 

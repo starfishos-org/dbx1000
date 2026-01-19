@@ -116,11 +116,9 @@ void * ycsb_wl::init_table_slice() {
 	UInt32 tid = ATOM_FETCH_ADD(next_tid, 1);
 	// set cpu affinity
 	#ifdef CHCORE
-		if (external_thread_bind_cpu) {
-			set_affinity(thread_bind_cpu_list[tid]);
-		} else {
-			set_affinity(tid);
-		}
+		int aff = get_bind_cpu_id(tid);
+		set_affinity(aff);
+		printf("init tale thread bind cpu %d\n", aff);
 	#endif
 
 	mem_allocator.register_thread(tid);

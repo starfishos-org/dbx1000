@@ -39,11 +39,9 @@ RC thread_t::run() {
 		mem_allocator.register_thread(_thd_id);
 	}
 	#ifdef CHCORE
-		if (external_thread_bind_cpu) {
-			set_affinity(thread_bind_cpu_list[get_thd_id()]);
-		} else {
-			set_affinity(get_thd_id());
-		}
+		int aff = get_bind_cpu_id(get_thd_id());
+		set_affinity(aff);
+		printf("work thread bind cpu %d\n", aff);
 	#endif
 
 	pthread_barrier_wait( &warmup_bar );
