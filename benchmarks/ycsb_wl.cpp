@@ -96,12 +96,12 @@ ins_done:
 // init table in parallel
 void ycsb_wl::init_table_parallel() {
 	enable_thread_mem_pool = true;
-	pthread_t p_thds[g_init_parallelism - 1];
-	for (UInt32 i = 0; i < g_init_parallelism - 1; i++) 
+	pthread_t p_thds[g_init_parallelism];
+	for (UInt32 i = 0; i < g_init_parallelism; i++) 
 		pthread_create(&p_thds[i], NULL, threadInitTable, this);
-	threadInitTable(this);
+	// threadInitTable(this);
 
-	for (uint32_t i = 0; i < g_init_parallelism - 1; i++) {
+	for (uint32_t i = 0; i < g_init_parallelism; i++) {
 		int rc = pthread_join(p_thds[i], NULL);
 		if (rc) {
 			printf("ERROR; return code from pthread_join() is %d\n", rc);
@@ -118,7 +118,7 @@ void * ycsb_wl::init_table_slice() {
 	#ifdef CHCORE
 		int aff = get_bind_cpu_id(tid);
 		set_affinity(aff);
-		printf("init tale thread bind cpu %d\n", aff);
+		fprintf(stderr, "init tale thread bind cpu %d\n", aff);
 	#endif
 
 	mem_allocator.register_thread(tid);

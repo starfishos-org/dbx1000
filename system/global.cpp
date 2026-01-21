@@ -26,6 +26,8 @@ pthread_barrier_t warmup_bar;
 carbon_barrier_t enable_barrier;
 #endif
 
+std::atomic<bool> start_exec(false);
+
 ts_t g_abort_penalty = ABORT_PENALTY;
 bool g_central_man = CENTRAL_MAN;
 UInt32 g_ts_alloc = TS_ALLOC;
@@ -59,6 +61,10 @@ UInt32 g_num_wh = NUM_WH;
 double g_perc_payment = PERC_PAYMENT;
 bool g_wh_update = WH_UPDATE;
 char * output_file = NULL;
+
+// Distributed/NUMA configuration
+UInt32 g_num_machines = NUM_MACHINES;
+UInt32 g_threads_per_machine = THREADS_PER_MACHINE;
 
 map<string, string> g_params;
 

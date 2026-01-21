@@ -56,11 +56,11 @@ int main(int argc, char* argv[])
 	m_wl->init();
 	printf("workload initialized!\n");
 	#ifdef CHCORE
-	usys_print_vmspace_stats();
+		usys_print_vmspace_stats();
 	#endif
 	
 	uint64_t thd_cnt = g_thread_cnt;
-	pthread_t p_thds[thd_cnt - 1];
+	pthread_t p_thds[thd_cnt];
 	m_thds = new thread_t * [thd_cnt];
 	for (uint32_t i = 0; i < thd_cnt; i++)
 		m_thds[i] = (thread_t *) _mm_malloc(sizeof(thread_t), 64);
@@ -84,12 +84,12 @@ int main(int argc, char* argv[])
 
 	if (WARMUP > 0){
 		printf("WARMUP start!\n");
-		for (uint32_t i = 0; i < thd_cnt - 1; i++) {
+		for (uint32_t i = 0; i < thd_cnt; i++) {
 			uint64_t vid = i;
 			pthread_create(&p_thds[i], NULL, f, (void *)vid);
 		}
-		f((void *)(thd_cnt - 1));
-		for (uint32_t i = 0; i < thd_cnt - 1; i++)
+		// f((void *)(thd_cnt - 1));
+		for (uint32_t i = 0; i < thd_cnt; i++)
 			pthread_join(p_thds[i], NULL);
 		printf("WARMUP finished!\n");
 	}
@@ -100,14 +100,19 @@ int main(int argc, char* argv[])
 #endif
 	pthread_barrier_init( &warmup_bar, NULL, g_thread_cnt );
 
+	#ifdef CHCORE
+		usys_print_vmspace_stats();
+	#endif
+
 	// spawn and run txns again.
 	int64_t starttime = get_server_clock();
-	for (uint32_t i = 0; i < thd_cnt - 1; i++) {
+	for (uint32_t i = 0; i < thd_cnt; i++) {
 		uint64_t vid = i;
 		pthread_create(&p_thds[i], NULL, f, (void *)vid);
 	}
-	f((void *)(thd_cnt - 1));
-	for (uint32_t i = 0; i < thd_cnt - 1; i++) 
+	// f((void *)(thd_cnt - 1));
+	start_exec = true;
+	for (uint32_t i = 0; i < thd_cnt; i++) 
 		pthread_join(p_thds[i], NULL);
 	int64_t endtime = get_server_clock();
 	

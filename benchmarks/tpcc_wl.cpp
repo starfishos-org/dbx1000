@@ -71,11 +71,11 @@ RC tpcc_wl::init_table() {
 //		- order line
 /**********************************/
 	tpcc_buffer = new drand48_data * [g_num_wh];
-	pthread_t * p_thds = new pthread_t[g_num_wh - 1];
-	for (uint32_t i = 0; i < g_num_wh - 1; i++) 
+	pthread_t * p_thds = new pthread_t[g_num_wh];
+	for (uint32_t i = 0; i < g_num_wh; i++) 
 		pthread_create(&p_thds[i], NULL, threadInitWarehouse, this);
-	threadInitWarehouse(this);
-	for (uint32_t i = 0; i < g_num_wh - 1; i++) 
+	// threadInitWarehouse(this);
+	for (uint32_t i = 0; i < g_num_wh; i++) 
 		pthread_join(p_thds[i], NULL);
 
 	printf("TPCC Data Initialization Complete!\n");
@@ -395,8 +395,9 @@ void * tpcc_wl::threadInitWarehouse(void * This) {
 	int tid = ATOM_FETCH_ADD(wl->next_tid, 1);
 	#ifdef CHCORE
 		int aff = get_bind_cpu_id(tid);
+		// fprintf(stderr, "threadInitWarehouse before set affinity tid %d to cpu %d\n", tid, aff);
 		set_affinity(aff);
-		printf("threadInitWarehouse thread bind cpu %d\n", aff);
+		fprintf(stderr, "threadInitWarehouse thread bind cpu %d\n", aff);
 	#endif
 	uint32_t wid = tid + 1;
 	tpcc_buffer[tid] = (drand48_data *) _mm_malloc(sizeof(drand48_data), 64);

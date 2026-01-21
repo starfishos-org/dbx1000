@@ -10,6 +10,9 @@ extern bool external_thread_bind_cpu;
 extern std::string thread_bind_cpu_list_filename;
 
 int get_bind_cpu_id(int tid);
+int get_machine_id(int thd_id);
+int get_local_wh_start(int machine_id);
+int get_local_wh_count(int machine_id);
 
 /************************************************/
 // atomic operations

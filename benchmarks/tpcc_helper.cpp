@@ -112,7 +112,23 @@ uint64_t MakeNumberString(int min, int max, char* str, uint64_t thd_id) {
   return cnt;
 }
 
+// Map warehouse ID to partition ID
+// Uses range-based allocation for better data locality
+// Warehouses are allocated in contiguous ranges to partitions
+// For distributed/NUMA setup: partition corresponds to physical machine
+// 
+// Example with g_num_wh=4, g_part_cnt=2:
+//   Old (modulo): wid 1,3 -> part 0; wid 2,4 -> part 1
+//   New (range):  wid 1,2 -> part 0; wid 3,4 -> part 1
+// 
+// This matches the thread-to-warehouse mapping when FIRST_PART_LOCAL=true:
+//   Thread 0,1 (machine 0) access wid 1,2 -> part 0 (local)
+//   Thread 2,3 (machine 1) access wid 3,4 -> part 1 (local)
 uint64_t wh_to_part(uint64_t wid) {
 	assert(g_part_cnt <= g_num_wh);
-	return wid % g_part_cnt;
+	assert(wid >= 1 && wid <= g_num_wh);
+	
+	// Range-based allocation for better locality
+	uint64_t wh_per_part = g_num_wh / g_part_cnt;
+	return (wid - 1) / wh_per_part;
 }

@@ -5,23 +5,30 @@
 #include "mem_alloc.h"
 #include "wl.h"
 #include "table.h"
+#include "helper.h"
 
 void tpcc_query::init(uint64_t thd_id, workload * h_wl) {
 	double x = (double)(rand() % 100) / 100.0;
 	part_to_access = (uint64_t *) 
 		mem_allocator.alloc(sizeof(uint64_t) * g_part_cnt, thd_id);
-	if (x < g_perc_payment)
+	// if (x < g_perc_payment)
 		gen_payment(thd_id);
-	else 
-		gen_new_order(thd_id);
+	// else 
+	// 	gen_new_order(thd_id);
 }
 
 void tpcc_query::gen_payment(uint64_t thd_id) {
 	type = TPCC_PAYMENT;
-	if (FIRST_PART_LOCAL)
-		w_id = thd_id % g_num_wh + 1;
-	else
+	if (FIRST_PART_LOCAL) {
+		// Thread accesses warehouses from its local machine
+		int machine_id = get_machine_id(thd_id);
+		int local_wh_start = get_local_wh_start(machine_id);
+		int local_wh_count = get_local_wh_count(machine_id);
+		int local_thd_id = thd_id % g_threads_per_machine;
+		w_id = local_wh_start + (local_thd_id % local_wh_count);
+	} else {
 		w_id = URand(1, g_num_wh, thd_id % g_num_wh);
+	}
 	d_w_id = w_id;
 	uint64_t part_id = wh_to_part(w_id);
 	part_to_access[0] = part_id;
@@ -33,7 +40,7 @@ void tpcc_query::gen_payment(uint64_t thd_id) {
 	int y = URand(1, 100, w_id-1);
 
 
-	if(x <= 85) { 
+	if(x <= 100) { 
 		// home warehouse
 		c_d_id = d_id;
 		c_w_id = w_id;
@@ -62,10 +69,16 @@ void tpcc_query::gen_payment(uint64_t thd_id) {
 
 void tpcc_query::gen_new_order(uint64_t thd_id) {
 	type = TPCC_NEW_ORDER;
-	if (FIRST_PART_LOCAL)
-		w_id = thd_id % g_num_wh + 1;
-	else
+	if (FIRST_PART_LOCAL) {
+		// Thread accesses warehouses from its local machine
+		int machine_id = get_machine_id(thd_id);
+		int local_wh_start = get_local_wh_start(machine_id);
+		int local_wh_count = get_local_wh_count(machine_id);
+		int local_thd_id = thd_id % g_threads_per_machine;
+		w_id = local_wh_start + (local_thd_id % local_wh_count);
+	} else {
 		w_id = URand(1, g_num_wh, thd_id % g_num_wh);
+	}
 	d_id = URand(1, DIST_PER_WARE, w_id-1);
 	c_id = NURand(1023, 1, g_cust_per_dist, w_id-1);
 	rbk = URand(1, 100, w_id-1);
@@ -115,10 +128,16 @@ void tpcc_query::gen_new_order(uint64_t thd_id) {
 void 
 tpcc_query::gen_order_status(uint64_t thd_id) {
 	type = TPCC_ORDER_STATUS;
-	if (FIRST_PART_LOCAL)
-		w_id = thd_id % g_num_wh + 1;
-	else
+	if (FIRST_PART_LOCAL) {
+		// Thread accesses warehouses from its local machine
+		int machine_id = get_machine_id(thd_id);
+		int local_wh_start = get_local_wh_start(machine_id);
+		int local_wh_count = get_local_wh_count(machine_id);
+		int local_thd_id = thd_id % g_threads_per_machine;
+		w_id = local_wh_start + (local_thd_id % local_wh_count);
+	} else {
 		w_id = URand(1, g_num_wh, thd_id % g_num_wh);
+	}
 	d_id = URand(1, DIST_PER_WARE, w_id-1);
 	c_w_id = w_id;
 	c_d_id = d_id;

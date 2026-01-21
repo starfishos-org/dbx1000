@@ -140,10 +140,12 @@ void Stats::print() {
 		total_latency += _stats[tid]->latency;
 		total_time_query += _stats[tid]->time_query;
 		
-		printf("[tid=%ld] txn_cnt=%ld,abort_cnt=%ld\n", 
+		printf("[tid=%ld] txn_cnt=%ld,abort_cnt=%ld run_time=%f thp=%.4fMops/s\n", 
 			tid,
 			_stats[tid]->txn_cnt,
-			_stats[tid]->abort_cnt
+			_stats[tid]->abort_cnt,
+			_stats[tid]->run_time / BILLION,
+			((double)_stats[tid]->txn_cnt / MILLION) / (_stats[tid]->run_time / BILLION)
 		);
 	}
 	FILE * outf;

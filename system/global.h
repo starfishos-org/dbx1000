@@ -18,6 +18,7 @@
 #include <vector>
 #include <sstream>
 #include <time.h> 
+#include <atomic>
 #include <sys/time.h>
 #include <math.h>
 
@@ -68,6 +69,7 @@ extern VLLMan vll_man;
 extern bool volatile warmup_finish;
 extern bool volatile enable_thread_mem_pool;
 extern pthread_barrier_t warmup_bar;
+extern std::atomic<bool> start_exec;
 #ifndef NOGRAPHITE
 extern carbon_barrier_t enable_barrier;
 #endif
@@ -115,6 +117,10 @@ extern UInt32 g_max_items;
 extern UInt32 g_cust_per_dist;
 
 extern UInt32 g_core_per_numa;
+
+// Distributed/NUMA configuration
+extern UInt32 g_num_machines;
+extern UInt32 g_threads_per_machine;
 
 enum RC { RCOK, Commit, Abort, WAIT, ERROR, FINISH};
 

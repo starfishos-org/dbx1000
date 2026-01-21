@@ -11,6 +11,22 @@ int get_bind_cpu_id(int tid) {
 	return external_thread_bind_cpu ? thread_bind_cpu_list[tid % g_thread_cnt] : tid;
 }
 
+// Get the machine ID that a thread belongs to
+int get_machine_id(int thd_id) {
+	return thd_id / g_threads_per_machine;
+}
+
+// Get the starting warehouse ID for a machine (1-indexed)
+int get_local_wh_start(int machine_id) {
+	int wh_per_machine = g_num_wh / g_num_machines;
+	return machine_id * wh_per_machine + 1;
+}
+
+// Get the number of warehouses for a machine
+int get_local_wh_count(int machine_id) {
+	return g_num_wh / g_num_machines;
+}
+
 bool itemid_t::operator==(const itemid_t &other) const {
 	return (type == other.type && location == other.location);
 }
