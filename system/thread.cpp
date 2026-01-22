@@ -12,6 +12,8 @@
 #include "tpcc_query.h"
 #include "mem_alloc.h"
 #include "test.h"
+#include "ycsb.h"
+#include "tpcc.h"
 
 void thread_t::init(uint64_t thd_id, workload * workload) {
 	_thd_id = thd_id;
@@ -35,19 +37,107 @@ RC thread_t::run() {
 #if !NOGRAPHITE
 	_thd_id = CarbonGetTileId();
 #endif
-	if (warmup_finish) {
-		mem_allocator.register_thread(_thd_id);
-	}
 	#ifdef CHCORE
 		int aff = get_bind_cpu_id(get_thd_id());
 		set_affinity(aff);
-		printf("work thread bind cpu %d\n", aff);
+		printf("work thread %lu bind cpu %d\n", get_thd_id(), aff);
 	#endif
 
-	pthread_barrier_wait( &warmup_bar );
-	stats.init(get_thd_id());
-	pthread_barrier_wait( &warmup_bar );
+	// Wait for all threads to be created and main thread to be ready
+	// This ensures all data structures are initialized before any work begins
+	pthread_barrier_wait(&phase_barrier);
 
+	// Main worker loop: execute different phases based on current_work_phase
+	while (true) {
+		// Wait for main thread to set the next phase
+		fprintf(stderr, "[Thread %lu] Waiting at phase_barrier before reading phase\n", get_thd_id());
+		pthread_barrier_wait(&phase_barrier);
+		
+		WorkPhase phase = current_work_phase.load();
+		fprintf(stderr, "[Thread %lu] Read phase = %d\n", get_thd_id(), (int)phase);
+		
+		if (phase == PHASE_EXIT) {
+			fprintf(stderr, "[Thread %lu] Exiting\n", get_thd_id());
+			return FINISH;
+		}
+		
+		switch (phase) {
+			case PHASE_WORKLOAD_INIT:
+				fprintf(stderr, "[Thread %lu] Starting WORKLOAD_INIT\n", get_thd_id());
+				do_workload_init();
+				fprintf(stderr, "[Thread %lu] Finished WORKLOAD_INIT\n", get_thd_id());
+				break;
+			case PHASE_QUERY_INIT:
+				fprintf(stderr, "[Thread %lu] Starting QUERY_INIT\n", get_thd_id());
+				do_query_init();
+				fprintf(stderr, "[Thread %lu] Finished QUERY_INIT\n", get_thd_id());
+				break;
+			case PHASE_WARMUP:
+				fprintf(stderr, "[Thread %lu] Starting WARMUP\n", get_thd_id());
+				do_warmup();
+				fprintf(stderr, "[Thread %lu] Finished WARMUP\n", get_thd_id());
+				break;
+			case PHASE_EXEC:
+				fprintf(stderr, "[Thread %lu] Starting EXEC\n", get_thd_id());
+				do_exec();
+				fprintf(stderr, "[Thread %lu] Finished EXEC\n", get_thd_id());
+				break;
+			default:
+				fprintf(stderr, "[Thread %lu] Unknown phase %d\n", get_thd_id(), (int)phase);
+				break;
+		}
+		
+		// Notify main thread that work is complete
+		fprintf(stderr, "[Thread %lu] Waiting at phase_barrier after completing work\n", get_thd_id());
+		pthread_barrier_wait(&phase_barrier);
+	}
+	
+	return FINISH;
+}
+
+void thread_t::do_workload_init() {
+	// Workload table initialization
+	// Each workload uses worker threads for parallel initialization
+	if (WORKLOAD == YCSB) {
+#if WORKLOAD == YCSB
+		ycsb_wl * ycsb_workload = (ycsb_wl *)_wl;
+		// All threads participate, init_table_slice() handles distribution
+		ycsb_workload->init_table_slice();
+#endif
+	} else if (WORKLOAD == TPCC) {
+#if WORKLOAD == TPCC
+		tpcc_wl * tpcc_workload = (tpcc_wl *)_wl;
+		// All threads participate, init_warehouse_slice() handles distribution
+		tpcc_workload->init_warehouse_slice(get_thd_id());
+#endif
+	}
+	// TEST workload doesn't need parallel initialization
+}
+
+void thread_t::do_query_init() {
+	fprintf(stderr, "[Thread %lu] do_query_init: Entry point\n", get_thd_id());
+	// Initialize query queue for this thread
+	if (WORKLOAD != TEST && query_queue != NULL) {
+		fprintf(stderr, "[Thread %lu] do_query_init: Calling query_queue->init_per_thread\n", get_thd_id());
+		query_queue->init_per_thread(get_thd_id());
+		fprintf(stderr, "[Thread %lu] do_query_init: Finished init_per_thread\n", get_thd_id());
+	}
+	fprintf(stderr, "[Thread %lu] do_query_init: Exit\n", get_thd_id());
+}
+
+void thread_t::do_warmup() {
+	fprintf(stderr, "[Thread %lu] do_warmup: Entry point\n", get_thd_id());
+	if (WARMUP == 0) {
+		fprintf(stderr, "[Thread %lu] do_warmup: WARMUP=0, skipping\n", get_thd_id());
+		return;
+	}
+	
+	fprintf(stderr, "[Thread %lu] do_warmup: Waiting at warmup_bar (1/2)\n", get_thd_id());
+	pthread_barrier_wait( &warmup_bar );
+	fprintf(stderr, "[Thread %lu] do_warmup: Initializing stats\n", get_thd_id());
+	stats.init(get_thd_id());
+	fprintf(stderr, "[Thread %lu] do_warmup: Waiting at warmup_bar (2/2)\n", get_thd_id());
+	pthread_barrier_wait( &warmup_bar );
 
 	myrand rdm;
 	rdm.init(get_thd_id());
@@ -60,10 +150,9 @@ RC thread_t::run() {
 	base_query * m_query = NULL;
 	uint64_t thd_txn_id = 0;
 	UInt64 txn_cnt = 0;
-	
-	while (start_exec.load() == false) { }
 
-	while (true) {
+	// WARMUP execution loop
+	while (txn_cnt < WARMUP / g_thread_cnt) {
 		ts_t starttime = get_sys_clock();
 		if (WORKLOAD != TEST) {
 			int trial = 0;
@@ -189,23 +278,195 @@ RC thread_t::run() {
 		}
 
 		if (rc == FINISH)
-			return rc;
-		if (!warmup_finish && txn_cnt >= WARMUP / g_thread_cnt) 
+			break;
+		if (txn_cnt >= WARMUP / g_thread_cnt) 
 		{
 			stats.clear( get_thd_id() );
-			return FINISH;
+			break;
+		}
+	}
+}
+
+void thread_t::do_exec() {
+	fprintf(stderr, "[Thread %lu] do_exec: Entry point\n", get_thd_id());
+	
+	// Note: In original design, mem_allocator registration happened here
+	// But in phase-based design, this may cause issues if already registered
+	// For TPCC, this is not needed as it uses _mm_malloc instead of mem_allocator
+	// For YCSB, threads unregister after workload init, so re-registration is safe
+	#if WORKLOAD == YCSB
+		fprintf(stderr, "[Thread %lu] do_exec: Registering with mem_allocator\n", get_thd_id());
+		mem_allocator.register_thread(_thd_id);
+	#endif
+	
+	fprintf(stderr, "[Thread %lu] do_exec: Waiting at warmup_bar (1/2)\n", get_thd_id());
+	pthread_barrier_wait( &warmup_bar );
+	fprintf(stderr, "[Thread %lu] do_exec: Initializing stats\n", get_thd_id());
+	stats.init(get_thd_id());
+	fprintf(stderr, "[Thread %lu] do_exec: Waiting at warmup_bar (2/2)\n", get_thd_id());
+	pthread_barrier_wait( &warmup_bar );
+
+	fprintf(stderr, "[Thread %lu] do_exec: Initializing myrand\n", get_thd_id());
+	myrand rdm;
+	rdm.init(get_thd_id());
+	fprintf(stderr, "[Thread %lu] do_exec: Getting txn_man\n", get_thd_id());
+	RC rc = RCOK;
+	txn_man * m_txn;
+	rc = _wl->get_txn_man(m_txn, this);
+	assert (rc == RCOK);
+	fprintf(stderr, "[Thread %lu] do_exec: Setting txn_man in glob_manager\n", get_thd_id());
+	glob_manager->set_txn_man(m_txn);
+
+	fprintf(stderr, "[Thread %lu] do_exec: Setting up query loop\n", get_thd_id());
+	base_query * m_query = NULL;
+	uint64_t thd_txn_id = 0;
+	UInt64 txn_cnt = 0;
+	
+	// Wait for start_exec signal from main thread
+	fprintf(stderr, "[Thread %lu] do_exec: Waiting for start_exec signal\n", get_thd_id());
+	while (start_exec.load() == false) { }
+	fprintf(stderr, "[Thread %lu] do_exec: Got start_exec signal, entering execution loop\n", get_thd_id());
+
+	// Execution loop
+	while (true) {
+		if (txn_cnt % 10000 == 0)
+			fprintf(stderr, "[Thread %lu] do_exec: Loop iteration start (txn_cnt=%lu)\n", get_thd_id(), txn_cnt);
+		ts_t starttime = get_sys_clock();
+		if (WORKLOAD != TEST) {
+			int trial = 0;
+			if (_abort_buffer_enable) {
+				m_query = NULL;
+				while (trial < 2) {
+					ts_t curr_time = get_sys_clock();
+					ts_t min_ready_time = UINT64_MAX;
+					if (_abort_buffer_empty_slots < _abort_buffer_size) {
+						for (int i = 0; i < _abort_buffer_size; i++) {
+							if (_abort_buffer[i].query != NULL && curr_time > _abort_buffer[i].ready_time) {
+								m_query = _abort_buffer[i].query;
+								_abort_buffer[i].query = NULL;
+								_abort_buffer_empty_slots ++;
+								break;
+							} else if (_abort_buffer_empty_slots == 0 
+									  && _abort_buffer[i].ready_time < min_ready_time) 
+								min_ready_time = _abort_buffer[i].ready_time;
+						}
+					}
+					if (m_query == NULL && _abort_buffer_empty_slots == 0) {
+						assert(trial == 0);
+						M_ASSERT(min_ready_time >= curr_time, "min_ready_time=%ld, curr_time=%ld\n", min_ready_time, curr_time);
+						usleep((min_ready_time - curr_time) / 1000);
+					}
+					else if (m_query == NULL) {
+						m_query = query_queue->get_next_query( _thd_id );
+					#if CC_ALG == WAIT_DIE
+						m_txn->set_ts(get_next_ts());
+					#endif
+					}
+					if (m_query != NULL)
+						break;
+				}
+			} else {
+				if (rc == RCOK)
+					m_query = query_queue->get_next_query( _thd_id );
+			}
+		}
+		INC_STATS(_thd_id, time_query, get_sys_clock() - starttime);
+		m_txn->abort_cnt = 0;
+//#if CC_ALG == VLL
+//		_wl->get_txn_man(m_txn, this);
+//#endif
+		m_txn->set_txn_id(get_thd_id() + thd_txn_id * g_thread_cnt);
+		thd_txn_id ++;
+
+		if ((CC_ALG == HSTORE && !HSTORE_LOCAL_TS)
+				|| CC_ALG == MVCC 
+				|| CC_ALG == HEKATON
+				|| CC_ALG == TIMESTAMP) 
+			m_txn->set_ts(get_next_ts());
+
+		rc = RCOK;
+#if CC_ALG == HSTORE
+		if (WORKLOAD == TEST) {
+			uint64_t part_to_access[1] = {0};
+			rc = part_lock_man.lock(m_txn, &part_to_access[0], 1);
+		} else 
+			rc = part_lock_man.lock(m_txn, m_query->part_to_access, m_query->part_num);
+#elif CC_ALG == VLL
+		vll_man.vllMainLoop(m_txn, m_query);
+#elif CC_ALG == MVCC || CC_ALG == HEKATON
+		glob_manager->add_ts(get_thd_id(), m_txn->get_ts());
+#elif CC_ALG == OCC
+		// In the original OCC paper, start_ts only reads the current ts without advancing it.
+		// But we advance the global ts here to simplify the implementation. However, the final
+		// results should be the same.
+		m_txn->start_ts = get_next_ts(); 
+#endif
+		if (rc == RCOK) 
+		{
+#if CC_ALG != VLL
+			if (WORKLOAD == TEST)
+				rc = runTest(m_txn);
+			else 
+				rc = m_txn->run_txn(m_query);
+#endif
+#if CC_ALG == HSTORE
+			if (WORKLOAD == TEST) {
+				uint64_t part_to_access[1] = {0};
+				part_lock_man.unlock(m_txn, &part_to_access[0], 1);
+			} else 
+				part_lock_man.unlock(m_txn, m_query->part_to_access, m_query->part_num);
+#endif
+		}
+		if (rc == Abort) {
+			uint64_t penalty = 0;
+			if (ABORT_PENALTY != 0)  {
+				double r;
+				drand48_r(&buffer, &r);
+				penalty = r * ABORT_PENALTY;
+			}
+			if (!_abort_buffer_enable)
+				usleep(penalty / 1000);
+			else {
+				assert(_abort_buffer_empty_slots > 0);
+				for (int i = 0; i < _abort_buffer_size; i ++) {
+					if (_abort_buffer[i].query == NULL) {
+						_abort_buffer[i].query = m_query;
+						_abort_buffer[i].ready_time = get_sys_clock() + penalty;
+						_abort_buffer_empty_slots --;
+						break;
+					}
+				}
+			}
 		}
 
-		if (warmup_finish && txn_cnt >= MAX_TXN_PER_PART) {
+		ts_t endtime = get_sys_clock();
+		uint64_t timespan = endtime - starttime;
+		INC_STATS(get_thd_id(), run_time, timespan);
+		INC_STATS(get_thd_id(), latency, timespan);
+		//stats.add_lat(get_thd_id(), timespan);
+		if (rc == RCOK) {
+			INC_STATS(get_thd_id(), txn_cnt, 1);
+			stats.commit(get_thd_id());
+			txn_cnt ++;
+		} else if (rc == Abort) {
+			INC_STATS(get_thd_id(), time_abort, timespan);
+			INC_STATS(get_thd_id(), abort_cnt, 1);
+			stats.abort(get_thd_id());
+			m_txn->abort_cnt ++;
+		}
+
+		if (rc == FINISH)
+			break;
+
+		if (txn_cnt >= MAX_TXN_PER_PART) {
 			assert(txn_cnt == MAX_TXN_PER_PART);
 	        if( !ATOM_CAS(_wl->sim_done, false, true) )
 				assert( _wl->sim_done);
 	    }
 	    if (_wl->sim_done) {
-   		    return FINISH;
+   		    break;
    		}
 	}
-	assert(false);
 }
 
 

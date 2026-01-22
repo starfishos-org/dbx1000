@@ -28,6 +28,10 @@ carbon_barrier_t enable_barrier;
 
 std::atomic<bool> start_exec(false);
 
+// Worker thread task management
+std::atomic<WorkPhase> current_work_phase(PHASE_WORKLOAD_INIT);
+pthread_barrier_t phase_barrier;
+
 ts_t g_abort_penalty = ABORT_PENALTY;
 bool g_central_man = CENTRAL_MAN;
 UInt32 g_ts_alloc = TS_ALLOC;

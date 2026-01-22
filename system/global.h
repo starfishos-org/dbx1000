@@ -74,6 +74,18 @@ extern std::atomic<bool> start_exec;
 extern carbon_barrier_t enable_barrier;
 #endif
 
+// Worker thread task management
+enum WorkPhase {
+	PHASE_WORKLOAD_INIT,
+	PHASE_QUERY_INIT,
+	PHASE_WARMUP,
+	PHASE_EXEC,
+	PHASE_EXIT
+};
+
+extern std::atomic<WorkPhase> current_work_phase;
+extern pthread_barrier_t phase_barrier;
+
 /******************************************/
 // Global Parameter
 /******************************************/

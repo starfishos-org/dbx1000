@@ -17,9 +17,13 @@ public :
 	int key_to_part(uint64_t key);
 	INDEX * the_index;
 	table_t * the_table;
+	
+	// Called by worker threads for table initialization
+	void * init_table_slice();
+	void init_table_with_worker_threads();
+	
 private:
 	void init_table_parallel();
-	void * init_table_slice();
 	static void * threadInitTable(void * This) {
 		((ycsb_wl *)This)->init_table_slice(); 
 		return NULL;

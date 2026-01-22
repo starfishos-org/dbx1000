@@ -30,12 +30,17 @@ RC ycsb_wl::init() {
 	path += "YCSB_schema.txt";
 	init_schema( path );
 	
-	// #ifdef CHCORE
-	// init_table();
-	// #else
-	init_table_parallel();
-	// #endif
+	// Table initialization will be done by worker threads
+	// via init_table_with_worker_threads()
 	return RCOK;
+}
+
+void ycsb_wl::init_table_with_worker_threads() {
+	enable_thread_mem_pool = true;
+	next_tid = 0;
+	printf("YCSB init: g_thread_cnt=%u, g_init_parallelism=%u, table_size=%lu\n", 
+	       g_thread_cnt, g_init_parallelism, g_synth_table_size);
+	// Worker threads will call init_table_slice() during PHASE_WORKLOAD_INIT
 }
 
 RC ycsb_wl::init_schema(string schema_file) {
@@ -114,49 +119,69 @@ void ycsb_wl::init_table_parallel() {
 
 void * ycsb_wl::init_table_slice() {
 	UInt32 tid = ATOM_FETCH_ADD(next_tid, 1);
+	
+	// If we have more threads than needed, skip the extra ones
+	if (tid >= g_init_parallelism) {
+		return NULL;
+	}
+	
 	// set cpu affinity
 	#ifdef CHCORE
 		int aff = get_bind_cpu_id(tid);
 		set_affinity(aff);
-		fprintf(stderr, "init tale thread bind cpu %d\n", aff);
+		fprintf(stderr, "init table thread %d bind cpu %d\n", tid, aff);
 	#endif
 
 	mem_allocator.register_thread(tid);
 	RC rc;
 	assert(g_synth_table_size % g_init_parallelism == 0);
-	assert(tid < g_init_parallelism);
-	while ((UInt32)ATOM_FETCH_ADD(next_tid, 0) < g_init_parallelism) {}
-	assert((UInt32)ATOM_FETCH_ADD(next_tid, 0) == g_init_parallelism);
+	
+	// Calculate effective parallelism (min of thread count and desired parallelism)
+	UInt32 effective_parallelism = g_init_parallelism;
+	if (g_thread_cnt < g_init_parallelism) {
+		effective_parallelism = g_thread_cnt;
+		printf("Warning: g_thread_cnt(%u) < g_init_parallelism(%u), using %u threads\n",
+		       g_thread_cnt, g_init_parallelism, effective_parallelism);
+	}
+	
+	// Each thread may need to handle multiple slices if thread_cnt < init_parallelism
 	uint64_t slice_size = g_synth_table_size / g_init_parallelism;
-	for (uint64_t key = slice_size * tid; 
-			key < slice_size * (tid + 1); 
-			key ++
-	) {
-		row_t * new_row = NULL;
-		uint64_t row_id;
-		int part_id = key_to_part(key);
-		rc = the_table->get_new_row(new_row, part_id, row_id); 
-		assert(rc == RCOK);
-		uint64_t primary_key = key;
-		new_row->set_primary_key(primary_key);
-		new_row->set_value(0, &primary_key);
-		Catalog * schema = the_table->get_schema();
+	
+	// Process slices in round-robin fashion
+	for (UInt32 slice_id = tid; slice_id < g_init_parallelism; slice_id += effective_parallelism) {
+		fprintf(stderr, "Thread %u initializing slice %u (keys %lu-%lu)\n", 
+		        tid, slice_id, slice_size * slice_id, slice_size * (slice_id + 1) - 1);
 		
-		for (UInt32 fid = 0; fid < schema->get_field_cnt(); fid ++) {
-			char value[6] = "hello";
-			new_row->set_value(fid, value);
-		}
+		for (uint64_t key = slice_size * slice_id; 
+				key < slice_size * (slice_id + 1); 
+				key ++
+		) {
+			row_t * new_row = NULL;
+			uint64_t row_id;
+			int part_id = key_to_part(key);
+			rc = the_table->get_new_row(new_row, part_id, row_id); 
+			assert(rc == RCOK);
+			uint64_t primary_key = key;
+			new_row->set_primary_key(primary_key);
+			new_row->set_value(0, &primary_key);
+			Catalog * schema = the_table->get_schema();
+			
+			for (UInt32 fid = 0; fid < schema->get_field_cnt(); fid ++) {
+				char value[6] = "hello";
+				new_row->set_value(fid, value);
+			}
 
-		itemid_t * m_item =
-			(itemid_t *) mem_allocator.alloc( sizeof(itemid_t), part_id );
-		assert(m_item != NULL);
-		m_item->type = DT_row;
-		m_item->location = new_row;
-		m_item->valid = true;
-		uint64_t idx_key = primary_key;
-		
-		rc = the_index->index_insert(idx_key, m_item, part_id);
-		assert(rc == RCOK);
+			itemid_t * m_item =
+				(itemid_t *) mem_allocator.alloc( sizeof(itemid_t), part_id );
+			assert(m_item != NULL);
+			m_item->type = DT_row;
+			m_item->location = new_row;
+			m_item->valid = true;
+			uint64_t idx_key = primary_key;
+			
+			rc = the_index->index_insert(idx_key, m_item, part_id);
+			assert(rc == RCOK);
+		}
 	}
 	return NULL;
 }

@@ -29,9 +29,105 @@ RC tpcc_wl::init() {
 	cout << "reading schema file: " << path << endl;
 	init_schema( path.c_str() );
 	cout << "TPCC schema initialized" << endl;
-	init_table();
+	
+	// Table initialization will be done by worker threads
+	// via init_table_with_worker_threads()
 	next_tid = 0;
 	return RCOK;
+}
+
+void tpcc_wl::init_table_with_worker_threads() {
+	num_wh = g_num_wh;
+	tpcc_buffer = new drand48_data * [g_num_wh];
+	// Initialize all buffer pointers to NULL
+	for (uint32_t i = 0; i < g_num_wh; i++) {
+		tpcc_buffer[i] = NULL;
+	}
+	next_tid = 0;
+	printf("TPCC init: g_thread_cnt=%u, g_num_wh=%u\n", g_thread_cnt, g_num_wh);
+	// Worker threads will call init_warehouse_slice() during PHASE_WORKLOAD_INIT
+}
+
+void * tpcc_wl::init_warehouse_slice(uint64_t thd_id) {
+	#ifdef CHCORE
+		int aff = get_bind_cpu_id(thd_id);
+		set_affinity(aff);
+		fprintf(stderr, "init warehouse thread %lu bind cpu %d\n", thd_id, aff);
+	#endif
+	
+	// Match warehouse initialization to the FIRST_PART_LOCAL access pattern
+	// When FIRST_PART_LOCAL=true, threads access warehouses based on machine_id
+	int machine_id = get_machine_id(thd_id);
+	int local_wh_start = get_local_wh_start(machine_id);
+	int local_wh_count = get_local_wh_count(machine_id);
+	int local_thd_id = thd_id % g_threads_per_machine;
+	
+#if FIRST_PART_LOCAL
+	// Each thread within a machine handles a subset of local warehouses
+	// to match the access pattern during execution
+	// Thread i in machine m handles warehouses: 
+	//   local_wh_start + i, local_wh_start + i + g_threads_per_machine, ...
+	for (uint32_t offset = local_thd_id; offset < local_wh_count; offset += g_threads_per_machine) {
+		uint32_t wid = local_wh_start + offset;
+		uint32_t buf_idx = wid - 1;
+		
+		// Initialize random buffer for this warehouse
+		if (tpcc_buffer[buf_idx] == NULL) {
+			tpcc_buffer[buf_idx] = (drand48_data *) _mm_malloc(sizeof(drand48_data), 64);
+		}
+		srand48_r(wid, tpcc_buffer[buf_idx]);
+		
+		// Thread 0 initializes the ITEM table (shared by all warehouses)
+		// Must be done after tpcc_buffer[0] is initialized, as init_tab_item() uses URand(..., 0)
+		if (thd_id == 0 && wid == 1) {
+			init_tab_item();
+		}
+		
+		fprintf(stderr, "Thread %lu (machine %d, local_id %d) initializing warehouse %u\n", 
+		        thd_id, machine_id, local_thd_id, wid);
+		
+		// Initialize tables for this warehouse
+		init_tab_wh( wid );
+		init_tab_dist( wid );
+		init_tab_stock( wid );
+		for (uint64_t did = 1; did <= DIST_PER_WARE; did++) {
+			init_tab_cust(did, wid);
+			init_tab_order(did, wid);
+			for (uint64_t cid = 1; cid <= g_cust_per_dist; cid++) 
+				init_tab_hist(cid, did, wid);
+		}
+	}
+#else
+	// Round-robin allocation when FIRST_PART_LOCAL=false
+	for (uint32_t wid = thd_id + 1; wid <= g_num_wh; wid += g_thread_cnt) {
+		uint32_t buf_idx = wid - 1;
+		
+		if (tpcc_buffer[buf_idx] == NULL) {
+			tpcc_buffer[buf_idx] = (drand48_data *) _mm_malloc(sizeof(drand48_data), 64);
+		}
+		srand48_r(wid, tpcc_buffer[buf_idx]);
+		
+		// Thread 0 initializes the ITEM table (shared by all warehouses)
+		// Must be done after tpcc_buffer[0] is initialized, as init_tab_item() uses URand(..., 0)
+		if (thd_id == 0 && wid == 1) {
+			init_tab_item();
+		}
+		
+		fprintf(stderr, "Thread %lu initializing warehouse %u\n", thd_id, wid);
+		
+		init_tab_wh( wid );
+		init_tab_dist( wid );
+		init_tab_stock( wid );
+		for (uint64_t did = 1; did <= DIST_PER_WARE; did++) {
+			init_tab_cust(did, wid);
+			init_tab_order(did, wid);
+			for (uint64_t cid = 1; cid <= g_cust_per_dist; cid++) 
+				init_tab_hist(cid, did, wid);
+		}
+	}
+#endif
+	
+	return NULL;
 }
 
 RC tpcc_wl::init_schema(const char * schema_file) {
@@ -83,9 +179,15 @@ RC tpcc_wl::init_table() {
 }
 
 RC tpcc_wl::get_txn_man(txn_man *& txn_manager, thread_t * h_thd) {
+	fprintf(stderr, "[Thread %lu] tpcc_wl::get_txn_man: Entry\n", h_thd->get_thd_id());
+	fprintf(stderr, "[Thread %lu] tpcc_wl::get_txn_man: Calling _mm_malloc for tpcc_txn_man\n", h_thd->get_thd_id());
 	txn_manager = (tpcc_txn_man *) _mm_malloc( sizeof(tpcc_txn_man), 64);
+	fprintf(stderr, "[Thread %lu] tpcc_wl::get_txn_man: _mm_malloc returned %p\n", h_thd->get_thd_id(), txn_manager);
+	fprintf(stderr, "[Thread %lu] tpcc_wl::get_txn_man: Calling placement new\n", h_thd->get_thd_id());
 	new(txn_manager) tpcc_txn_man();
+	fprintf(stderr, "[Thread %lu] tpcc_wl::get_txn_man: Calling txn_manager->init\n", h_thd->get_thd_id());
 	txn_manager->init(h_thd, this, h_thd->get_thd_id());
+	fprintf(stderr, "[Thread %lu] tpcc_wl::get_txn_man: Exit\n", h_thd->get_thd_id());
 	return RCOK;
 }
 

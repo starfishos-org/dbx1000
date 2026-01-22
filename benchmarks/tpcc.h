@@ -36,6 +36,10 @@ public:
 	
 	bool ** delivering;
 	uint32_t next_tid;
+	
+	// Called by worker threads for table initialization
+	void * init_warehouse_slice(uint64_t thd_id);
+	void init_table_with_worker_threads();
 private:
 	uint64_t num_wh;
 	void init_tab_item();

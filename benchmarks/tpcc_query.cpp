@@ -40,7 +40,7 @@ void tpcc_query::gen_payment(uint64_t thd_id) {
 	int y = URand(1, 100, w_id-1);
 
 
-	if(x <= 100) { 
+	if(x <= 85) { 
 		// home warehouse
 		c_d_id = d_id;
 		c_w_id = w_id;

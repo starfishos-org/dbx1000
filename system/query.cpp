@@ -13,6 +13,20 @@
 int Query_queue::_next_tid;
 
 void 
+Query_queue::alloc_thread_array(workload * h_wl) {
+	all_queries = new Query_thd * [g_thread_cnt];
+	_wl = h_wl;
+	_next_tid = 0;
+
+#if WORKLOAD == YCSB	
+	ycsb_query::calculateDenom();
+#elif WORKLOAD == TPCC
+	// tpcc_buffer will be allocated later in PHASE_WORKLOAD_INIT
+	// No need to check it here
+#endif
+}
+
+void 
 Query_queue::init(workload * h_wl) {
 	all_queries = new Query_thd * [g_thread_cnt];
 	_wl = h_wl;
@@ -22,6 +36,8 @@ Query_queue::init(workload * h_wl) {
 #if WORKLOAD == YCSB	
 	ycsb_query::calculateDenom();
 #elif WORKLOAD == TPCC
+	// Note: This old init() function is not used in the new design
+	// We use alloc_thread_array() + worker threads instead
 	assert(tpcc_buffer != NULL);
 #endif
 	int64_t begin = get_server_clock();
@@ -53,12 +69,6 @@ void *
 Query_queue::threadInitQuery(void * This) {
 	Query_queue * query_queue = (Query_queue *)This;
 	uint32_t tid = ATOM_FETCH_ADD(_next_tid, 1);
-	// set cpu affinity
-	#ifdef CHCORE
-		int aff = get_bind_cpu_id(tid);
-		set_affinity(aff);
-		printf("query thread bind cpu %d\n", aff);
-	#endif
 
 	query_queue->init_per_thread(tid);
 	return NULL;

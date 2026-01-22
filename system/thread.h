@@ -23,6 +23,13 @@ public:
 	// to run with pthread.
 	// conversion is done within the function.
 	RC 			run();
+	
+	// Phase-specific work handlers
+	void		do_workload_init();
+	void		do_query_init();
+	void		do_warmup();
+	void		do_exec();
+	
 private:
 	uint64_t 	_host_cid;
 	uint64_t 	_cur_cid;

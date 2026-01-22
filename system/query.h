@@ -36,6 +36,7 @@ public:
 class Query_queue {
 public:
 	void init(workload * h_wl);
+	void alloc_thread_array(workload * h_wl);
 	void init_per_thread(int thread_id);
 	base_query * get_next_query(uint64_t thd_id); 
 	

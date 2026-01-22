@@ -53,24 +53,26 @@ int main(int argc, char* argv[])
 		default:
 			assert(false);
 	}
+	// Initialize workload schema (without table data)
 	m_wl->init();
-	printf("workload initialized!\n");
-	#ifdef CHCORE
-		usys_print_vmspace_stats();
-	#endif
+	printf("workload schema initialized!\n");
 	
 	uint64_t thd_cnt = g_thread_cnt;
 	pthread_t p_thds[thd_cnt];
 	m_thds = new thread_t * [thd_cnt];
 	for (uint32_t i = 0; i < thd_cnt; i++)
 		m_thds[i] = (thread_t *) _mm_malloc(sizeof(thread_t), 64);
+	
 	// query_queue should be the last one to be initialized!!!
 	// because it collects txn latency
 	query_queue = (Query_queue *) _mm_malloc(sizeof(Query_queue), 64);
-	if (WORKLOAD != TEST)
-		query_queue->init(m_wl);
+	if (WORKLOAD != TEST) {
+		query_queue->alloc_thread_array(m_wl);
+	}
+	
 	pthread_barrier_init( &warmup_bar, NULL, g_thread_cnt );
-	printf("query_queue initialized!\n");
+	pthread_barrier_init( &phase_barrier, NULL, g_thread_cnt + 1 ); // +1 for main thread
+	
 #if CC_ALG == HSTORE
 	part_lock_man.init();
 #elif CC_ALG == OCC
@@ -82,39 +84,98 @@ int main(int argc, char* argv[])
 	for (uint32_t i = 0; i < thd_cnt; i++) 
 		m_thds[i]->init(i, m_wl);
 
-	if (WARMUP > 0){
-		printf("WARMUP start!\n");
-		for (uint32_t i = 0; i < thd_cnt; i++) {
-			uint64_t vid = i;
-			pthread_create(&p_thds[i], NULL, f, (void *)vid);
-		}
-		// f((void *)(thd_cnt - 1));
-		for (uint32_t i = 0; i < thd_cnt; i++)
-			pthread_join(p_thds[i], NULL);
-		printf("WARMUP finished!\n");
+	// Prepare workload data structures BEFORE creating threads
+	printf("Preparing workload data structures...\n");
+	#if WORKLOAD == YCSB
+		((ycsb_wl *)m_wl)->init_table_with_worker_threads();
+	#elif WORKLOAD == TPCC
+		((tpcc_wl *)m_wl)->init_table_with_worker_threads();
+	#endif
+	
+	// Create worker threads once
+	printf("Creating worker threads...\n");
+	for (uint32_t i = 0; i < thd_cnt; i++) {
+		uint64_t vid = i;
+		pthread_create(&p_thds[i], NULL, f, (void *)vid);
 	}
+	
+	// Wait for all worker threads to be ready (initial synchronization)
+	printf("Waiting for all worker threads to be ready...\n");
+	pthread_barrier_wait(&phase_barrier);
+	
+	// Phase 0: Workload table initialization
+	printf("Phase 0: Workload table initialization start!\n");
+	// current_work_phase is already PHASE_WORKLOAD_INIT (initial value)
+	printf("[Main] Releasing workers for WORKLOAD_INIT\n");
+	pthread_barrier_wait(&phase_barrier);  // Release workers to start
+	printf("[Main] Waiting for workers to complete WORKLOAD_INIT\n");
+	pthread_barrier_wait(&phase_barrier);  // Wait for workers to complete
+	#if WORKLOAD == YCSB
+		enable_thread_mem_pool = false;
+		mem_allocator.unregister();
+	#endif
+	printf("Phase 0: Workload table initialization finished!\n");
+	
+	#ifdef CHCORE
+		usys_print_vmspace_stats();
+	#endif
+	
+	// Phase 1: Query initialization
+	printf("Phase 1: Query initialization start!\n");
+	printf("[Main] Setting phase to QUERY_INIT\n");
+	current_work_phase.store(PHASE_QUERY_INIT);
+	printf("[Main] Releasing workers for QUERY_INIT\n");
+	pthread_barrier_wait(&phase_barrier);  // Release workers to start
+	printf("[Main] Waiting for workers to complete QUERY_INIT\n");
+	pthread_barrier_wait(&phase_barrier);  // Wait for workers to complete
+	printf("Phase 1: Query initialization finished!\n");
+
+	// Phase 2: Warmup
+	if (WARMUP > 0) {
+		printf("Phase 2: WARMUP start!\n");
+		printf("[Main] Setting phase to WARMUP\n");
+		current_work_phase.store(PHASE_WARMUP);
+		printf("[Main] Releasing workers for WARMUP\n");
+		pthread_barrier_wait(&phase_barrier);  // Release workers to start
+		printf("[Main] Waiting for workers to complete WARMUP\n");
+		pthread_barrier_wait(&phase_barrier);  // Wait for workers to complete
+		printf("Phase 2: WARMUP finished!\n");
+	}
+	
 	warmup_finish = true;
 	pthread_barrier_init( &warmup_bar, NULL, g_thread_cnt );
 #ifndef NOGRAPHITE
 	CarbonBarrierInit(&enable_barrier, g_thread_cnt);
 #endif
-	pthread_barrier_init( &warmup_bar, NULL, g_thread_cnt );
 
 	#ifdef CHCORE
 		usys_print_vmspace_stats();
 	#endif
 
-	// spawn and run txns again.
-	int64_t starttime = get_server_clock();
-	for (uint32_t i = 0; i < thd_cnt; i++) {
-		uint64_t vid = i;
-		pthread_create(&p_thds[i], NULL, f, (void *)vid);
-	}
-	// f((void *)(thd_cnt - 1));
+	// Phase 3: Execution
+	printf("Phase 3: Execution start!\n");
+	printf("[Main] Setting phase to EXEC\n");
+	current_work_phase.store(PHASE_EXEC);
+	printf("[Main] Setting start_exec flag\n");
 	start_exec = true;
+	printf("[Main] Releasing workers for EXEC\n");
+	pthread_barrier_wait(&phase_barrier);  // Release workers to start
+	printf("[Main] Workers released, starting timer\n");
+	int64_t starttime = get_server_clock();
+	printf("[Main] Waiting for workers to complete EXEC\n");
+	pthread_barrier_wait(&phase_barrier);  // Wait for workers to complete
+	int64_t endtime = get_server_clock();
+	printf("Phase 3: Execution finished!\n");
+	
+	// Phase 4: Exit
+	printf("[Main] Setting phase to EXIT\n");
+	current_work_phase.store(PHASE_EXIT);
+	printf("[Main] Releasing workers to exit\n");
+	pthread_barrier_wait(&phase_barrier);  // Release workers to exit
+	
+	// Wait for all threads to finish
 	for (uint32_t i = 0; i < thd_cnt; i++) 
 		pthread_join(p_thds[i], NULL);
-	int64_t endtime = get_server_clock();
 	
 	if (WORKLOAD != TEST) {
 		printf("PASS! SimTime = %ld\n", endtime - starttime);
