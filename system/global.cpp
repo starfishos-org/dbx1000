@@ -63,6 +63,8 @@ UInt32 g_core_per_numa = CORE_PER_NUMA;
 
 UInt32 g_num_wh = NUM_WH;
 double g_perc_payment = PERC_PAYMENT;
+double g_perc_remote_payment = PERC_REMOTE_PAYMENT;
+double g_perc_remote_new_order = PERC_REMOTE_NEW_ORDER;
 bool g_wh_update = WH_UPDATE;
 char * output_file = NULL;
 
@@ -76,8 +78,8 @@ map<string, string> g_params;
 UInt32 g_max_items = 10000;
 UInt32 g_cust_per_dist = 2000;
 #else 
-UInt32 g_max_items = 100000;
-UInt32 g_cust_per_dist = 3000;
+UInt32 g_max_items = 10000;
+UInt32 g_cust_per_dist = 2000;
 #endif
 
 #ifdef CHCORE

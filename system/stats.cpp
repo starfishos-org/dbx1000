@@ -187,7 +187,7 @@ void Stats::print() {
 		"\ntime_query=%f, debug1=%f, debug2=%f, debug3=%f, debug4=%f, debug5=%f\n", 
 		total_txn_cnt, 
 		total_abort_cnt,
-		((double)total_txn_cnt / MILLION) / (total_run_time / BILLION),
+		((double)total_txn_cnt / MILLION) / ((total_run_time / g_thread_cnt) / BILLION),
 		total_run_time / BILLION,
 		total_time_wait / BILLION,
 		total_time_ts_alloc / BILLION,

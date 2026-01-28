@@ -182,7 +182,6 @@ RC tpcc_wl::get_txn_man(txn_man *& txn_manager, thread_t * h_thd) {
 	fprintf(stderr, "[Thread %lu] tpcc_wl::get_txn_man: Entry\n", h_thd->get_thd_id());
 	fprintf(stderr, "[Thread %lu] tpcc_wl::get_txn_man: Calling _mm_malloc for tpcc_txn_man\n", h_thd->get_thd_id());
 	txn_manager = (tpcc_txn_man *) _mm_malloc( sizeof(tpcc_txn_man), 64);
-	fprintf(stderr, "[Thread %lu] tpcc_wl::get_txn_man: _mm_malloc returned %p\n", h_thd->get_thd_id(), txn_manager);
 	fprintf(stderr, "[Thread %lu] tpcc_wl::get_txn_man: Calling placement new\n", h_thd->get_thd_id());
 	new(txn_manager) tpcc_txn_man();
 	fprintf(stderr, "[Thread %lu] tpcc_wl::get_txn_man: Calling txn_manager->init\n", h_thd->get_thd_id());

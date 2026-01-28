@@ -24,7 +24,6 @@ void txn_man::init(thread_t * h_thd, workload * h_wl, uint64_t thd_id) {
 	insert_cnt = 0;
 	fprintf(stderr, "[Thread %lu] txn_man::init: Calling _mm_malloc for accesses array\n", thd_id);
 	accesses = (Access **) _mm_malloc(sizeof(Access *) * MAX_ROW_PER_TXN, 64);
-	fprintf(stderr, "[Thread %lu] txn_man::init: _mm_malloc returned %p\n", thd_id, accesses);
 	fprintf(stderr, "[Thread %lu] txn_man::init: Initializing accesses array\n", thd_id);
 	for (int i = 0; i < MAX_ROW_PER_TXN; i++)
 		accesses[i] = NULL;

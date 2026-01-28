@@ -11,10 +11,10 @@ void tpcc_query::init(uint64_t thd_id, workload * h_wl) {
 	double x = (double)(rand() % 100) / 100.0;
 	part_to_access = (uint64_t *) 
 		mem_allocator.alloc(sizeof(uint64_t) * g_part_cnt, thd_id);
-	// if (x < g_perc_payment)
+	if (x < g_perc_payment)
 		gen_payment(thd_id);
-	// else 
-	// 	gen_new_order(thd_id);
+	else 
+		gen_new_order(thd_id);
 }
 
 void tpcc_query::gen_payment(uint64_t thd_id) {
@@ -40,7 +40,7 @@ void tpcc_query::gen_payment(uint64_t thd_id) {
 	int y = URand(1, 100, w_id-1);
 
 
-	if(x <= 85) { 
+	if(x / 100.0 > g_perc_remote_payment) { 
 		// home warehouse
 		c_d_id = d_id;
 		c_w_id = w_id;
@@ -92,7 +92,7 @@ void tpcc_query::gen_new_order(uint64_t thd_id) {
 	for (UInt32 oid = 0; oid < ol_cnt; oid ++) {
 		items[oid].ol_i_id = NURand(8191, 1, g_max_items, w_id-1);
 		UInt32 x = URand(1, 100, w_id-1);
-		if (x > 1 || g_num_wh == 1)
+		if (x / 100.0 > g_perc_remote_new_order || g_num_wh == 1)
 			items[oid].ol_supply_w_id = w_id;
 		else  {
 			while((items[oid].ol_supply_w_id = URand(1, g_num_wh, w_id-1)) == w_id) {}

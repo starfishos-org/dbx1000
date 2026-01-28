@@ -4,10 +4,10 @@
 /***********************************************/
 // Simulation + Hardware
 /***********************************************/
-#define THREAD_CNT					4
+#define THREAD_CNT					10
 
 // Distributed/NUMA configuration
-#define NUM_MACHINES				2	// Number of physical machines
+#define NUM_MACHINES				1	// Number of physical machines
 #define THREADS_PER_MACHINE			(THREAD_CNT / NUM_MACHINES)	// Number of threads per machine
 #define PART_CNT					NUM_MACHINES
 // each transaction only accesses 1 virtual partition. But the lock/ts manager and index are not aware of such partitioning. VIRTUAL_PART_CNT describes the request distribution and is only used to generate queries. For HSTORE, VIRTUAL_PART_CNT should be the same as PART_CNT.
@@ -141,7 +141,7 @@
 // are not modeled.
 #define TPCC_ACCESS_ALL 			false 
 #define WH_UPDATE					true
-#define NUM_WH 						24
+#define NUM_WH 						80
 //
 enum TPCCTxnType {TPCC_ALL, 
 				TPCC_PAYMENT, 
@@ -152,7 +152,9 @@ enum TPCCTxnType {TPCC_ALL,
 extern TPCCTxnType 					g_tpcc_txn_type;
 
 //#define TXN_TYPE					TPCC_ALL
-#define PERC_PAYMENT 				1.0
+#define PERC_PAYMENT 				0.5
+#define PERC_REMOTE_PAYMENT 		0
+#define PERC_REMOTE_NEW_ORDER 		0
 #define FIRSTNAME_MINLEN 			8
 #define FIRSTNAME_LEN 				16
 #define LASTNAME_LEN 				16

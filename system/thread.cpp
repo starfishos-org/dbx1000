@@ -39,13 +39,16 @@ RC thread_t::run() {
 #endif
 	#ifdef CHCORE
 		int aff = get_bind_cpu_id(get_thd_id());
+		// fprintf(stderr,"work thread %lu get_bind_cpu_id %d\n", get_thd_id(), aff);
 		set_affinity(aff);
-		printf("work thread %lu bind cpu %d\n", get_thd_id(), aff);
+		fprintf(stderr,"work thread %lu bind cpu %d\n", get_thd_id(), aff);
 	#endif
 
 	// Wait for all threads to be created and main thread to be ready
 	// This ensures all data structures are initialized before any work begins
+	fprintf(stderr, "work thread %lu wait at phase_barrier\n", get_thd_id());
 	pthread_barrier_wait(&phase_barrier);
+	fprintf(stderr, "work thread %lu wait at phase_barrier done\n", get_thd_id());
 
 	// Main worker loop: execute different phases based on current_work_phase
 	while (true) {
@@ -329,8 +332,8 @@ void thread_t::do_exec() {
 
 	// Execution loop
 	while (true) {
-		if (txn_cnt % 10000 == 0)
-			fprintf(stderr, "[Thread %lu] do_exec: Loop iteration start (txn_cnt=%lu)\n", get_thd_id(), txn_cnt);
+		// if (txn_cnt % 10000 == 0)
+			// fprintf(stderr, "[Thread %lu] do_exec: Loop iteration start (txn_cnt=%lu)\n", get_thd_id(), txn_cnt);
 		ts_t starttime = get_sys_clock();
 		if (WORKLOAD != TEST) {
 			int trial = 0;
