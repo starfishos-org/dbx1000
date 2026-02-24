@@ -89,6 +89,24 @@ void tpcc_query::gen_new_order(uint64_t thd_id) {
 	part_to_access[0] = wh_to_part(w_id);
 	part_num = 1;
 
+#if 1 // separated local and remote items
+	/* Local items: [1, mid]; Remote items: [mid+1, g_max_items]. Separated for distinct access patterns. */
+	uint64_t local_item_max = g_max_items / 2;
+	uint64_t remote_item_min = local_item_max + 1;
+	for (UInt32 oid = 0; oid < ol_cnt; oid ++) {
+		UInt32 x = URand(1, 100, w_id-1);
+		bool is_remote = (x / 100.0 <= g_perc_remote_new_order / 100.0) && (g_num_wh > 1);
+		if (is_remote) {
+			while((items[oid].ol_supply_w_id = URand(1, g_num_wh, w_id-1)) == w_id) {}
+			remote = true;
+			items[oid].ol_i_id = NURand(255, remote_item_min, g_max_items, w_id-1);
+		} else {
+			items[oid].ol_supply_w_id = w_id;
+			items[oid].ol_i_id = NURand(255, 1, local_item_max, w_id-1);
+		}
+		items[oid].ol_quantity = URand(1, 10, w_id-1);
+	}
+#else
 	for (UInt32 oid = 0; oid < ol_cnt; oid ++) {
 		items[oid].ol_i_id = NURand(8191, 1, g_max_items, w_id-1);
 		UInt32 x = URand(1, 100, w_id-1);
@@ -100,6 +118,7 @@ void tpcc_query::gen_new_order(uint64_t thd_id) {
 		}
 		items[oid].ol_quantity = URand(1, 10, w_id-1);
 	}
+#endif
 	// Remove duplicate items
 	for (UInt32 i = 0; i < ol_cnt; i ++) {
 		for (UInt32 j = 0; j < i; j++) {

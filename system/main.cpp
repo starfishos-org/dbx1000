@@ -28,7 +28,8 @@ int main(int argc, char* argv[])
 	parser(argc, argv);
 
 	#ifdef CHCORE
-		int aff = get_bind_cpu_id(0);
+		// int aff = get_bind_cpu_id(0);
+		int aff = 0;
 		set_affinity(aff);
 		printf("main thread bind cpu %d\n", aff);
 	#endif
@@ -96,6 +97,7 @@ int main(int argc, char* argv[])
 	printf("Creating worker threads...\n");
 	for (uint32_t i = 0; i < thd_cnt; i++) {
 		uint64_t vid = i;
+		printf("Creating worker thread %lu\n", vid);
 		pthread_create(&p_thds[i], NULL, f, (void *)vid);
 	}
 	
@@ -115,6 +117,7 @@ int main(int argc, char* argv[])
 		mem_allocator.unregister();
 	#endif
 	printf("Phase 0: Workload table initialization finished!\n");
+	fflush(stdout);
 	
 	#ifdef CHCORE
 		usys_print_vmspace_stats();
@@ -124,6 +127,7 @@ int main(int argc, char* argv[])
 	printf("Phase 1: Query initialization start!\n");
 	printf("[Main] Setting phase to QUERY_INIT\n");
 	current_work_phase.store(PHASE_QUERY_INIT);
+	printf("[Main] main thread executed set phase=%d (!= 0)\n", (int)PHASE_QUERY_INIT);
 	printf("[Main] Releasing workers for QUERY_INIT\n");
 	pthread_barrier_wait(&phase_barrier);  // Release workers to start
 	printf("[Main] Waiting for workers to complete QUERY_INIT\n");
@@ -135,6 +139,7 @@ int main(int argc, char* argv[])
 		printf("Phase 2: WARMUP start!\n");
 		printf("[Main] Setting phase to WARMUP\n");
 		current_work_phase.store(PHASE_WARMUP);
+		printf("[Main] main thread executed set phase=%d (!= 0)\n", (int)PHASE_WARMUP);
 		printf("[Main] Releasing workers for WARMUP\n");
 		pthread_barrier_wait(&phase_barrier);  // Release workers to start
 		printf("[Main] Waiting for workers to complete WARMUP\n");
@@ -156,6 +161,7 @@ int main(int argc, char* argv[])
 	printf("Phase 3: Execution start!\n");
 	printf("[Main] Setting phase to EXEC\n");
 	current_work_phase.store(PHASE_EXEC);
+	printf("[Main] main thread executed set phase=%d (!= 0)\n", (int)PHASE_EXEC);
 	printf("[Main] Setting start_exec flag\n");
 	start_exec = true;
 	printf("[Main] Releasing workers for EXEC\n");
@@ -170,6 +176,7 @@ int main(int argc, char* argv[])
 	// Phase 4: Exit
 	printf("[Main] Setting phase to EXIT\n");
 	current_work_phase.store(PHASE_EXIT);
+	printf("[Main] main thread executed set phase=%d (!= 0)\n", (int)PHASE_EXIT);
 	printf("[Main] Releasing workers to exit\n");
 	pthread_barrier_wait(&phase_barrier);  // Release workers to exit
 	

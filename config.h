@@ -4,10 +4,10 @@
 /***********************************************/
 // Simulation + Hardware
 /***********************************************/
-#define THREAD_CNT					10
+#define THREAD_CNT					32
 
 // Distributed/NUMA configuration
-#define NUM_MACHINES				1	// Number of physical machines
+#define NUM_MACHINES				4	// Number of physical machines
 #define THREADS_PER_MACHINE			(THREAD_CNT / NUM_MACHINES)	// Number of threads per machine
 #define PART_CNT					NUM_MACHINES
 // each transaction only accesses 1 virtual partition. But the lock/ts manager and index are not aware of such partitioning. VIRTUAL_PART_CNT describes the request distribution and is only used to generate queries. For HSTORE, VIRTUAL_PART_CNT should be the same as PART_CNT.
@@ -22,7 +22,7 @@
 #define CPU_FREQ 					2 	// in GHz/s
 
 // # of transactions to run for warmup
-#define WARMUP						0
+#define WARMUP						1000000
 // YCSB or TPCC
 #define WORKLOAD 					TPCC
 // print the transaction latency distribution
@@ -141,7 +141,7 @@
 // are not modeled.
 #define TPCC_ACCESS_ALL 			false 
 #define WH_UPDATE					true
-#define NUM_WH 						80
+#define NUM_WH 						32
 //
 enum TPCCTxnType {TPCC_ALL, 
 				TPCC_PAYMENT, 
@@ -152,14 +152,21 @@ enum TPCCTxnType {TPCC_ALL,
 extern TPCCTxnType 					g_tpcc_txn_type;
 
 //#define TXN_TYPE					TPCC_ALL
+// true: Local items [1, mid], Remote items [mid+1, g_max_items]. false: both use [1, g_max_items] (original).
+#define SEPARATE_LOCAL_REMOTE_ITEMS	true
 #define PERC_PAYMENT 				0.5
-#define PERC_REMOTE_PAYMENT 		0
-#define PERC_REMOTE_NEW_ORDER 		0
+#define PERC_REMOTE_PAYMENT 		15
+#define PERC_REMOTE_NEW_ORDER 		10
+// Remote (cross-machine) order lines use items 1..REMOTE_ITEM_MAX only; local use (REMOTE_ITEM_MAX+1)..g_max_items.
+#define REMOTE_ITEM_MAX 				10000
+// ITEM row size: I_DATA field length (TPC-C default 50). Larger => bigger item rows.
+#define ITEM_I_DATA_LEN 			1000
 #define FIRSTNAME_MINLEN 			8
 #define FIRSTNAME_LEN 				16
 #define LASTNAME_LEN 				16
 
-#define DIST_PER_WARE				10
+// FN: default 10, set to 5 for testing
+#define DIST_PER_WARE				5
 
 /***********************************************/
 // TODO centralized CC management. 
