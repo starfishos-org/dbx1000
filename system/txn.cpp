@@ -11,26 +11,26 @@
 #include "index_hash.h"
 
 void txn_man::init(thread_t * h_thd, workload * h_wl, uint64_t thd_id) {
-	fprintf(stderr, "[Thread %lu] txn_man::init: Entry\n", thd_id);
+	DBX_ELOG( "[Thread %lu] txn_man::init: Entry\n", thd_id);
 	this->h_thd = h_thd;
 	this->h_wl = h_wl;
-	fprintf(stderr, "[Thread %lu] txn_man::init: Calling pthread_mutex_init\n", thd_id);
+	DBX_ELOG( "[Thread %lu] txn_man::init: Calling pthread_mutex_init\n", thd_id);
 	pthread_mutex_init(&txn_lock, NULL);
-	fprintf(stderr, "[Thread %lu] txn_man::init: Setting initial fields\n", thd_id);
+	DBX_ELOG( "[Thread %lu] txn_man::init: Setting initial fields\n", thd_id);
 	lock_ready = false;
 	ready_part = 0;
 	row_cnt = 0;
 	wr_cnt = 0;
 	insert_cnt = 0;
-	fprintf(stderr, "[Thread %lu] txn_man::init: Calling _mm_malloc for accesses array\n", thd_id);
+	DBX_ELOG( "[Thread %lu] txn_man::init: Calling _mm_malloc for accesses array\n", thd_id);
 	accesses = (Access **) _mm_malloc(sizeof(Access *) * MAX_ROW_PER_TXN, 64);
-	fprintf(stderr, "[Thread %lu] txn_man::init: Initializing accesses array\n", thd_id);
+	DBX_ELOG( "[Thread %lu] txn_man::init: Initializing accesses array\n", thd_id);
 	for (int i = 0; i < MAX_ROW_PER_TXN; i++)
 		accesses[i] = NULL;
 	num_accesses_alloc = 0;
-	fprintf(stderr, "[Thread %lu] txn_man::init: Finished basic initialization\n", thd_id);
+	DBX_ELOG( "[Thread %lu] txn_man::init: Finished basic initialization\n", thd_id);
 #if CC_ALG == TICTOC || CC_ALG == SILO
-	fprintf(stderr, "[Thread %lu] txn_man::init: Setting TICTOC/SILO parameters\n", thd_id);
+	DBX_ELOG( "[Thread %lu] txn_man::init: Setting TICTOC/SILO parameters\n", thd_id);
 	_pre_abort = (g_params["pre_abort"] == "true");
 	if (g_params["validation_lock"] == "no-wait")
 		_validation_no_wait = true;
@@ -40,15 +40,15 @@ void txn_man::init(thread_t * h_thd, workload * h_wl, uint64_t thd_id) {
 		assert(false);
 #endif
 #if CC_ALG == TICTOC
-	fprintf(stderr, "[Thread %lu] txn_man::init: Setting TICTOC-specific parameters\n", thd_id);
+	DBX_ELOG( "[Thread %lu] txn_man::init: Setting TICTOC-specific parameters\n", thd_id);
 	_max_wts = 0;
 	_write_copy_ptr = (g_params["write_copy_form"] == "ptr");
 	_atomic_timestamp = (g_params["atomic_timestamp"] == "true");
 #elif CC_ALG == SILO
-	fprintf(stderr, "[Thread %lu] txn_man::init: Setting SILO-specific parameters\n", thd_id);
+	DBX_ELOG( "[Thread %lu] txn_man::init: Setting SILO-specific parameters\n", thd_id);
 	_cur_tid = 0;
 #endif
-	fprintf(stderr, "[Thread %lu] txn_man::init: Exit\n", thd_id);
+	DBX_ELOG( "[Thread %lu] txn_man::init: Exit\n", thd_id);
 }
 
 void txn_man::set_txn_id(txnid_t txn_id) {

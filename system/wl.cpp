@@ -90,7 +90,22 @@ RC workload::init_schema(string schema_file) {
 			index->init(part_cnt, tables[tname], g_synth_table_size * 2);
 	#elif WORKLOAD == TPCC
 			assert(tables[tname] != NULL);
-			index->init(part_cnt, tables[tname], stoi( items[1] ) * part_cnt);
+			// Load-adaptive bucket sizing: scale total buckets with the table's
+			// expected key count so the per-partition load factor stays ~1 regardless
+			// of dataset scale (g_max_items / g_cust_per_dist) or part_cnt. A single
+			// machine (part_cnt=1) concentrates all warehouses' keys into one partition,
+			// so a fixed per-partition bucket count would otherwise overload it.
+			uint64_t est_keys;
+			if (tname == "ITEM")           est_keys = (uint64_t)g_max_items;
+			else if (tname == "STOCK")     est_keys = (uint64_t)g_max_items * g_num_wh;
+			else if (tname == "CUSTOMER")  est_keys = (uint64_t)g_cust_per_dist * DIST_PER_WARE * g_num_wh;
+			else if (tname == "DISTRICT")  est_keys = (uint64_t)DIST_PER_WARE * g_num_wh;
+			else if (tname == "WAREHOUSE") est_keys = (uint64_t)g_num_wh;
+			else                           est_keys = (uint64_t)stoi( items[1] ) * part_cnt;
+			// Floor at the schema-provided count (×part_cnt); grow to ~1 key/bucket when scaled up.
+			uint64_t bucket_cnt = (uint64_t)stoi( items[1] ) * part_cnt;
+			if (est_keys > bucket_cnt) bucket_cnt = est_keys;
+			index->init(part_cnt, tables[tname], bucket_cnt);
 	#endif
 #else
 			index->init(part_cnt, tables[tname]);

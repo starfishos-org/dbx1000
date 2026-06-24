@@ -22,7 +22,7 @@
 #define CPU_FREQ 					2 	// in GHz/s
 
 // # of transactions to run for warmup
-#define WARMUP						1000000
+#define WARMUP						7040000
 // YCSB or TPCC
 #define WORKLOAD 					TPCC
 // print the transaction latency distribution
@@ -117,7 +117,7 @@
 // max number of rows touched per transaction
 #define MAX_ROW_PER_TXN				64
 #define QUERY_INTVL 				1UL
-#define MAX_TXN_PER_PART 			1000000
+#define MAX_TXN_PER_PART			10000
 #define FIRST_PART_LOCAL 			true
 #define MAX_TUPLE_SIZE				1024 // in bytes
 // ==== [YCSB] ====
@@ -142,8 +142,12 @@
 #define TPCC_ACCESS_ALL 			false 
 #define WH_UPDATE					true
 #define NUM_WH 						64
+// Skip init of tables never accessed during execution (ORDER, ORDER-LINE, NEW-ORDER, HISTORY).
+// They have no index and are only touched by inserts (disabled), so skipping their load is safe.
+// Removes DRAM ballast (ORDER-LINE alone is the largest table) to raise the CXL/DRAM ratio.
+#define LOAD_UNUSED_TABLES			false
 //
-enum TPCCTxnType {TPCC_ALL, 
+enum TPCCTxnType {TPCC_ALL,
 				TPCC_PAYMENT, 
 				TPCC_NEW_ORDER, 
 				TPCC_ORDER_STATUS, 
@@ -155,8 +159,8 @@ extern TPCCTxnType 					g_tpcc_txn_type;
 // true: Local items [1, mid], Remote items [mid+1, g_max_items]. false: both use [1, g_max_items] (original).
 #define SEPARATE_LOCAL_REMOTE_ITEMS	true
 #define PERC_PAYMENT 				0.5
-#define PERC_REMOTE_PAYMENT 		15
-#define PERC_REMOTE_NEW_ORDER 		10
+#define PERC_REMOTE_PAYMENT		80
+#define PERC_REMOTE_NEW_ORDER		80
 // Remote (cross-machine) order lines use items 1..REMOTE_ITEM_MAX only; local use (REMOTE_ITEM_MAX+1)..g_max_items.
 #define REMOTE_ITEM_MAX 				10000
 // ITEM row size: I_DATA field length (TPC-C default 50). Larger => bigger item rows.
@@ -199,6 +203,18 @@ extern TestCases					g_test_case;
 #define DEBUG_SYNTH					false
 #define DEBUG_ASSERT				false
 #define DEBUG_CC					false //true
+
+// Master switch for dbx1000 verbose runtime logging (phase progress + per-thread/
+// per-txn tracing). false => those logs are compiled out, leaving only the final
+// results (PASS!/done/summarize/vmspace stats). Set to true to debug the run flow.
+#define DBX_LOG_ENABLE				false
+#if DBX_LOG_ENABLE
+#define DBX_LOG(...)				printf(__VA_ARGS__)
+#define DBX_ELOG(...)				fprintf(stderr, __VA_ARGS__)
+#else
+#define DBX_LOG(...)				((void)0)
+#define DBX_ELOG(...)				((void)0)
+#endif
 
 /***********************************************/
 // Constant

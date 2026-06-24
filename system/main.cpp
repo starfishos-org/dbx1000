@@ -31,7 +31,7 @@ int main(int argc, char* argv[])
 		// int aff = get_bind_cpu_id(0);
 		int aff = 0;
 		set_affinity(aff);
-		printf("main thread bind cpu %d\n", aff);
+		DBX_LOG("main thread bind cpu %d\n", aff);
 	#endif
 	
 	mem_allocator.init(g_part_cnt, MEM_SIZE / g_part_cnt); 
@@ -40,7 +40,7 @@ int main(int argc, char* argv[])
 	glob_manager->init();
 	if (g_cc_alg == DL_DETECT) 
 		dl_detector.init();
-	printf("mem_allocator initialized!\n");
+	DBX_LOG("mem_allocator initialized!\n");
 	workload * m_wl;
 	switch (WORKLOAD) {
 		case YCSB :
@@ -56,7 +56,7 @@ int main(int argc, char* argv[])
 	}
 	// Initialize workload schema (without table data)
 	m_wl->init();
-	printf("workload schema initialized!\n");
+	DBX_LOG("workload schema initialized!\n");
 	
 	uint64_t thd_cnt = g_thread_cnt;
 	pthread_t p_thds[thd_cnt];
@@ -86,7 +86,7 @@ int main(int argc, char* argv[])
 		m_thds[i]->init(i, m_wl);
 
 	// Prepare workload data structures BEFORE creating threads
-	printf("Preparing workload data structures...\n");
+	DBX_LOG("Preparing workload data structures...\n");
 	#if WORKLOAD == YCSB
 		((ycsb_wl *)m_wl)->init_table_with_worker_threads();
 	#elif WORKLOAD == TPCC
@@ -94,29 +94,29 @@ int main(int argc, char* argv[])
 	#endif
 	
 	// Create worker threads once
-	printf("Creating worker threads...\n");
+	DBX_LOG("Creating worker threads...\n");
 	for (uint32_t i = 0; i < thd_cnt; i++) {
 		uint64_t vid = i;
-		printf("Creating worker thread %lu\n", vid);
+		DBX_LOG("Creating worker thread %lu\n", vid);
 		pthread_create(&p_thds[i], NULL, f, (void *)vid);
 	}
 	
 	// Wait for all worker threads to be ready (initial synchronization)
-	printf("Waiting for all worker threads to be ready...\n");
+	DBX_LOG("Waiting for all worker threads to be ready...\n");
 	pthread_barrier_wait(&phase_barrier);
 	
 	// Phase 0: Workload table initialization
-	printf("Phase 0: Workload table initialization start!\n");
+	DBX_LOG("Phase 0: Workload table initialization start!\n");
 	// current_work_phase is already PHASE_WORKLOAD_INIT (initial value)
-	printf("[Main] Releasing workers for WORKLOAD_INIT\n");
+	DBX_LOG("[Main] Releasing workers for WORKLOAD_INIT\n");
 	pthread_barrier_wait(&phase_barrier);  // Release workers to start
-	printf("[Main] Waiting for workers to complete WORKLOAD_INIT\n");
+	DBX_LOG("[Main] Waiting for workers to complete WORKLOAD_INIT\n");
 	pthread_barrier_wait(&phase_barrier);  // Wait for workers to complete
 	#if WORKLOAD == YCSB
 		enable_thread_mem_pool = false;
 		mem_allocator.unregister();
 	#endif
-	printf("Phase 0: Workload table initialization finished!\n");
+	DBX_LOG("Phase 0: Workload table initialization finished!\n");
 	fflush(stdout);
 	
 	#ifdef CHCORE
@@ -124,27 +124,27 @@ int main(int argc, char* argv[])
 	#endif
 	
 	// Phase 1: Query initialization
-	printf("Phase 1: Query initialization start!\n");
-	printf("[Main] Setting phase to QUERY_INIT\n");
+	DBX_LOG("Phase 1: Query initialization start!\n");
+	DBX_LOG("[Main] Setting phase to QUERY_INIT\n");
 	current_work_phase.store(PHASE_QUERY_INIT);
-	printf("[Main] main thread executed set phase=%d (!= 0)\n", (int)PHASE_QUERY_INIT);
-	printf("[Main] Releasing workers for QUERY_INIT\n");
+	DBX_LOG("[Main] main thread executed set phase=%d (!= 0)\n", (int)PHASE_QUERY_INIT);
+	DBX_LOG("[Main] Releasing workers for QUERY_INIT\n");
 	pthread_barrier_wait(&phase_barrier);  // Release workers to start
-	printf("[Main] Waiting for workers to complete QUERY_INIT\n");
+	DBX_LOG("[Main] Waiting for workers to complete QUERY_INIT\n");
 	pthread_barrier_wait(&phase_barrier);  // Wait for workers to complete
-	printf("Phase 1: Query initialization finished!\n");
+	DBX_LOG("Phase 1: Query initialization finished!\n");
 
 	// Phase 2: Warmup
 	if (WARMUP > 0) {
-		printf("Phase 2: WARMUP start!\n");
-		printf("[Main] Setting phase to WARMUP\n");
+		DBX_LOG("Phase 2: WARMUP start!\n");
+		DBX_LOG("[Main] Setting phase to WARMUP\n");
 		current_work_phase.store(PHASE_WARMUP);
-		printf("[Main] main thread executed set phase=%d (!= 0)\n", (int)PHASE_WARMUP);
-		printf("[Main] Releasing workers for WARMUP\n");
+		DBX_LOG("[Main] main thread executed set phase=%d (!= 0)\n", (int)PHASE_WARMUP);
+		DBX_LOG("[Main] Releasing workers for WARMUP\n");
 		pthread_barrier_wait(&phase_barrier);  // Release workers to start
-		printf("[Main] Waiting for workers to complete WARMUP\n");
+		DBX_LOG("[Main] Waiting for workers to complete WARMUP\n");
 		pthread_barrier_wait(&phase_barrier);  // Wait for workers to complete
-		printf("Phase 2: WARMUP finished!\n");
+		DBX_LOG("Phase 2: WARMUP finished!\n");
 	}
 	
 	warmup_finish = true;
@@ -158,26 +158,31 @@ int main(int argc, char* argv[])
 	#endif
 
 	// Phase 3: Execution
-	printf("Phase 3: Execution start!\n");
-	printf("[Main] Setting phase to EXEC\n");
+	DBX_LOG("Phase 3: Execution start!\n");
+	DBX_LOG("[Main] Setting phase to EXEC\n");
 	current_work_phase.store(PHASE_EXEC);
-	printf("[Main] main thread executed set phase=%d (!= 0)\n", (int)PHASE_EXEC);
-	printf("[Main] Setting start_exec flag\n");
+	DBX_LOG("[Main] main thread executed set phase=%d (!= 0)\n", (int)PHASE_EXEC);
+	DBX_LOG("[Main] Setting start_exec flag\n");
 	start_exec = true;
-	printf("[Main] Releasing workers for EXEC\n");
+	DBX_LOG("[Main] Releasing workers for EXEC\n");
 	pthread_barrier_wait(&phase_barrier);  // Release workers to start
-	printf("[Main] Workers released, starting timer\n");
+	DBX_LOG("[Main] Workers released, starting timer\n");
 	int64_t starttime = get_server_clock();
-	printf("[Main] Waiting for workers to complete EXEC\n");
+	DBX_LOG("[Main] Waiting for workers to complete EXEC\n");
 	pthread_barrier_wait(&phase_barrier);  // Wait for workers to complete
 	int64_t endtime = get_server_clock();
-	printf("Phase 3: Execution finished!\n");
-	
+
+	#ifdef CHCORE
+		// Steady-state footprint: CXL/shared usage AFTER the measurement phase
+		printf("[Main] Steady-state vmspace stats (post-execution):\n");
+		usys_print_vmspace_stats();
+	#endif
+
 	// Phase 4: Exit
-	printf("[Main] Setting phase to EXIT\n");
+	DBX_LOG("[Main] Setting phase to EXIT\n");
 	current_work_phase.store(PHASE_EXIT);
-	printf("[Main] main thread executed set phase=%d (!= 0)\n", (int)PHASE_EXIT);
-	printf("[Main] Releasing workers to exit\n");
+	DBX_LOG("[Main] main thread executed set phase=%d (!= 0)\n", (int)PHASE_EXIT);
+	DBX_LOG("[Main] Releasing workers to exit\n");
 	pthread_barrier_wait(&phase_barrier);  // Release workers to exit
 	
 	// Wait for all threads to finish
@@ -191,7 +196,7 @@ int main(int argc, char* argv[])
 	} else {
 		((TestWorkload *)m_wl)->summarize();
 	}
-	std::cout << "done" << std::endl;
+	printf("done\n");
 	return 0;
 }
 

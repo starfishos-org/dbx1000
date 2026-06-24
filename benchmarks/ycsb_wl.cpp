@@ -129,7 +129,7 @@ void * ycsb_wl::init_table_slice() {
 	#ifdef CHCORE
 		int aff = get_bind_cpu_id(tid);
 		set_affinity(aff);
-		fprintf(stderr, "init table thread %d bind cpu %d\n", tid, aff);
+		DBX_ELOG("init table thread %d bind cpu %d\n", tid, aff);
 	#endif
 
 	mem_allocator.register_thread(tid);
@@ -149,7 +149,7 @@ void * ycsb_wl::init_table_slice() {
 	
 	// Process slices in round-robin fashion
 	for (UInt32 slice_id = tid; slice_id < g_init_parallelism; slice_id += effective_parallelism) {
-		fprintf(stderr, "Thread %u initializing slice %u (keys %lu-%lu)\n", 
+		DBX_ELOG("Thread %u initializing slice %u (keys %lu-%lu)\n",
 		        tid, slice_id, slice_size * slice_id, slice_size * (slice_id + 1) - 1);
 		
 		for (uint64_t key = slice_size * slice_id; 

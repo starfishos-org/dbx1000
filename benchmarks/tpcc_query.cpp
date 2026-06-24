@@ -91,8 +91,11 @@ void tpcc_query::gen_new_order(uint64_t thd_id) {
 
 #if 1 // separated local and remote items
 	/* Local items: [1, mid]; Remote items: [mid+1, g_max_items]. Separated for distinct access patterns. */
-	uint64_t local_item_max = g_max_items / 2;
-	uint64_t remote_item_min = local_item_max + 1;
+	/* NOTE: item split disabled (local_item_max=g_max_items, remote_item_min=1) so remote
+	 * order-lines span the FULL stock range -> entire stock table becomes CXL-migratable,
+	 * raising the CXL/DRAM ratio. Revert to g_max_items/2 + (...+1) to restore the split. */
+	uint64_t local_item_max = g_max_items;
+	uint64_t remote_item_min = 1;
 	for (UInt32 oid = 0; oid < ol_cnt; oid ++) {
 		UInt32 x = URand(1, 100, w_id-1);
 		bool is_remote = (x / 100.0 <= g_perc_remote_new_order / 100.0) && (g_num_wh > 1);

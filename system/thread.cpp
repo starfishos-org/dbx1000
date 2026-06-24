@@ -39,59 +39,59 @@ RC thread_t::run() {
 #endif
 	#ifdef CHCORE
 		int aff = get_bind_cpu_id(get_thd_id());
-		// fprintf(stderr,"work thread %lu get_bind_cpu_id %d\n", get_thd_id(), aff);
+		// DBX_ELOG("work thread %lu get_bind_cpu_id %d\n", get_thd_id(), aff);
 		set_affinity(aff);
-		fprintf(stderr,"work thread %lu bind cpu %d\n", get_thd_id(), aff);
+		DBX_ELOG("work thread %lu bind cpu %d\n", get_thd_id(), aff);
 	#endif
 
 	// Wait for all threads to be created and main thread to be ready
 	// This ensures all data structures are initialized before any work begins
-	fprintf(stderr, "work thread %lu wait at phase_barrier\n", get_thd_id());
+	DBX_ELOG( "work thread %lu wait at phase_barrier\n", get_thd_id());
 	pthread_barrier_wait(&phase_barrier);
-	fprintf(stderr, "work thread %lu wait at phase_barrier done\n", get_thd_id());
+	DBX_ELOG( "work thread %lu wait at phase_barrier done\n", get_thd_id());
 
 	// Main worker loop: execute different phases based on current_work_phase
 	while (true) {
 		// Wait for main thread to set the next phase
-		fprintf(stderr, "[Thread %lu] Waiting at phase_barrier before reading phase\n", get_thd_id());
+		DBX_ELOG( "[Thread %lu] Waiting at phase_barrier before reading phase\n", get_thd_id());
 		pthread_barrier_wait(&phase_barrier);
 		
 		WorkPhase phase = current_work_phase.load();
-		fprintf(stderr, "[Thread %lu] Read phase = %d\n", get_thd_id(), (int)phase);
+		DBX_ELOG( "[Thread %lu] Read phase = %d\n", get_thd_id(), (int)phase);
 		
 		if (phase == PHASE_EXIT) {
-			fprintf(stderr, "[Thread %lu] Exiting\n", get_thd_id());
+			DBX_ELOG( "[Thread %lu] Exiting\n", get_thd_id());
 			return FINISH;
 		}
 		
 		switch (phase) {
 			case PHASE_WORKLOAD_INIT:
-				fprintf(stderr, "[Thread %lu] Starting WORKLOAD_INIT\n", get_thd_id());
+				DBX_ELOG( "[Thread %lu] Starting WORKLOAD_INIT\n", get_thd_id());
 				do_workload_init();
-				fprintf(stderr, "[Thread %lu] Finished WORKLOAD_INIT\n", get_thd_id());
+				DBX_ELOG( "[Thread %lu] Finished WORKLOAD_INIT\n", get_thd_id());
 				break;
 			case PHASE_QUERY_INIT:
-				fprintf(stderr, "[Thread %lu] Starting QUERY_INIT\n", get_thd_id());
+				DBX_ELOG( "[Thread %lu] Starting QUERY_INIT\n", get_thd_id());
 				do_query_init();
-				fprintf(stderr, "[Thread %lu] Finished QUERY_INIT\n", get_thd_id());
+				DBX_ELOG( "[Thread %lu] Finished QUERY_INIT\n", get_thd_id());
 				break;
 			case PHASE_WARMUP:
-				fprintf(stderr, "[Thread %lu] Starting WARMUP\n", get_thd_id());
+				DBX_ELOG( "[Thread %lu] Starting WARMUP\n", get_thd_id());
 				do_warmup();
-				fprintf(stderr, "[Thread %lu] Finished WARMUP\n", get_thd_id());
+				DBX_ELOG( "[Thread %lu] Finished WARMUP\n", get_thd_id());
 				break;
 			case PHASE_EXEC:
-				fprintf(stderr, "[Thread %lu] Starting EXEC\n", get_thd_id());
+				DBX_ELOG( "[Thread %lu] Starting EXEC\n", get_thd_id());
 				do_exec();
-				fprintf(stderr, "[Thread %lu] Finished EXEC\n", get_thd_id());
+				DBX_ELOG( "[Thread %lu] Finished EXEC\n", get_thd_id());
 				break;
 			default:
-				fprintf(stderr, "[Thread %lu] Unknown phase %d\n", get_thd_id(), (int)phase);
+				DBX_ELOG( "[Thread %lu] Unknown phase %d\n", get_thd_id(), (int)phase);
 				break;
 		}
 		
 		// Notify main thread that work is complete
-		fprintf(stderr, "[Thread %lu] Waiting at phase_barrier after completing work\n", get_thd_id());
+		DBX_ELOG( "[Thread %lu] Waiting at phase_barrier after completing work\n", get_thd_id());
 		pthread_barrier_wait(&phase_barrier);
 	}
 	
@@ -118,28 +118,28 @@ void thread_t::do_workload_init() {
 }
 
 void thread_t::do_query_init() {
-	fprintf(stderr, "[Thread %lu] do_query_init: Entry point\n", get_thd_id());
+	DBX_ELOG( "[Thread %lu] do_query_init: Entry point\n", get_thd_id());
 	// Initialize query queue for this thread
 	if (WORKLOAD != TEST && query_queue != NULL) {
-		fprintf(stderr, "[Thread %lu] do_query_init: Calling query_queue->init_per_thread\n", get_thd_id());
+		DBX_ELOG( "[Thread %lu] do_query_init: Calling query_queue->init_per_thread\n", get_thd_id());
 		query_queue->init_per_thread(get_thd_id());
-		fprintf(stderr, "[Thread %lu] do_query_init: Finished init_per_thread\n", get_thd_id());
+		DBX_ELOG( "[Thread %lu] do_query_init: Finished init_per_thread\n", get_thd_id());
 	}
-	fprintf(stderr, "[Thread %lu] do_query_init: Exit\n", get_thd_id());
+	DBX_ELOG( "[Thread %lu] do_query_init: Exit\n", get_thd_id());
 }
 
 void thread_t::do_warmup() {
-	fprintf(stderr, "[Thread %lu] do_warmup: Entry point\n", get_thd_id());
+	DBX_ELOG( "[Thread %lu] do_warmup: Entry point\n", get_thd_id());
 	if (WARMUP == 0) {
-		fprintf(stderr, "[Thread %lu] do_warmup: WARMUP=0, skipping\n", get_thd_id());
+		DBX_ELOG( "[Thread %lu] do_warmup: WARMUP=0, skipping\n", get_thd_id());
 		return;
 	}
 	
-	fprintf(stderr, "[Thread %lu] do_warmup: Waiting at warmup_bar (1/2)\n", get_thd_id());
+	DBX_ELOG( "[Thread %lu] do_warmup: Waiting at warmup_bar (1/2)\n", get_thd_id());
 	pthread_barrier_wait( &warmup_bar );
-	fprintf(stderr, "[Thread %lu] do_warmup: Initializing stats\n", get_thd_id());
+	DBX_ELOG( "[Thread %lu] do_warmup: Initializing stats\n", get_thd_id());
 	stats.init(get_thd_id());
-	fprintf(stderr, "[Thread %lu] do_warmup: Waiting at warmup_bar (2/2)\n", get_thd_id());
+	DBX_ELOG( "[Thread %lu] do_warmup: Waiting at warmup_bar (2/2)\n", get_thd_id());
 	pthread_barrier_wait( &warmup_bar );
 
 	myrand rdm;
@@ -291,49 +291,49 @@ void thread_t::do_warmup() {
 }
 
 void thread_t::do_exec() {
-	fprintf(stderr, "[Thread %lu] do_exec: Entry point\n", get_thd_id());
+	DBX_ELOG( "[Thread %lu] do_exec: Entry point\n", get_thd_id());
 	
 	// Note: In original design, mem_allocator registration happened here
 	// But in phase-based design, this may cause issues if already registered
 	// For TPCC, this is not needed as it uses _mm_malloc instead of mem_allocator
 	// For YCSB, threads unregister after workload init, so re-registration is safe
 	#if WORKLOAD == YCSB
-		fprintf(stderr, "[Thread %lu] do_exec: Registering with mem_allocator\n", get_thd_id());
+		DBX_ELOG( "[Thread %lu] do_exec: Registering with mem_allocator\n", get_thd_id());
 		mem_allocator.register_thread(_thd_id);
 	#endif
 	
-	fprintf(stderr, "[Thread %lu] do_exec: Waiting at warmup_bar (1/2)\n", get_thd_id());
+	DBX_ELOG( "[Thread %lu] do_exec: Waiting at warmup_bar (1/2)\n", get_thd_id());
 	pthread_barrier_wait( &warmup_bar );
-	fprintf(stderr, "[Thread %lu] do_exec: Initializing stats\n", get_thd_id());
+	DBX_ELOG( "[Thread %lu] do_exec: Initializing stats\n", get_thd_id());
 	stats.init(get_thd_id());
-	fprintf(stderr, "[Thread %lu] do_exec: Waiting at warmup_bar (2/2)\n", get_thd_id());
+	DBX_ELOG( "[Thread %lu] do_exec: Waiting at warmup_bar (2/2)\n", get_thd_id());
 	pthread_barrier_wait( &warmup_bar );
 
-	fprintf(stderr, "[Thread %lu] do_exec: Initializing myrand\n", get_thd_id());
+	DBX_ELOG( "[Thread %lu] do_exec: Initializing myrand\n", get_thd_id());
 	myrand rdm;
 	rdm.init(get_thd_id());
-	fprintf(stderr, "[Thread %lu] do_exec: Getting txn_man\n", get_thd_id());
+	DBX_ELOG( "[Thread %lu] do_exec: Getting txn_man\n", get_thd_id());
 	RC rc = RCOK;
 	txn_man * m_txn;
 	rc = _wl->get_txn_man(m_txn, this);
 	assert (rc == RCOK);
-	fprintf(stderr, "[Thread %lu] do_exec: Setting txn_man in glob_manager\n", get_thd_id());
+	DBX_ELOG( "[Thread %lu] do_exec: Setting txn_man in glob_manager\n", get_thd_id());
 	glob_manager->set_txn_man(m_txn);
 
-	fprintf(stderr, "[Thread %lu] do_exec: Setting up query loop\n", get_thd_id());
+	DBX_ELOG( "[Thread %lu] do_exec: Setting up query loop\n", get_thd_id());
 	base_query * m_query = NULL;
 	uint64_t thd_txn_id = 0;
 	UInt64 txn_cnt = 0;
 	
 	// Wait for start_exec signal from main thread
-	fprintf(stderr, "[Thread %lu] do_exec: Waiting for start_exec signal\n", get_thd_id());
+	DBX_ELOG( "[Thread %lu] do_exec: Waiting for start_exec signal\n", get_thd_id());
 	while (start_exec.load() == false) { }
-	fprintf(stderr, "[Thread %lu] do_exec: Got start_exec signal, entering execution loop\n", get_thd_id());
+	DBX_ELOG( "[Thread %lu] do_exec: Got start_exec signal, entering execution loop\n", get_thd_id());
 
 	// Execution loop
 	while (true) {
 		// if (txn_cnt % 10000 == 0)
-			// fprintf(stderr, "[Thread %lu] do_exec: Loop iteration start (txn_cnt=%lu)\n", get_thd_id(), txn_cnt);
+			// DBX_ELOG( "[Thread %lu] do_exec: Loop iteration start (txn_cnt=%lu)\n", get_thd_id(), txn_cnt);
 		ts_t starttime = get_sys_clock();
 		if (WORKLOAD != TEST) {
 			int trial = 0;

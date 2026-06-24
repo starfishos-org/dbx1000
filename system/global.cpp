@@ -75,11 +75,11 @@ UInt32 g_threads_per_machine = THREADS_PER_MACHINE;
 map<string, string> g_params;
 
 #if TPCC_SMALL
-UInt32 g_max_items = 10000;
-UInt32 g_cust_per_dist = 2000;
-#else 
-UInt32 g_max_items = 10000;
-UInt32 g_cust_per_dist = 2000;
+UInt32 g_max_items = 120000;
+UInt32 g_cust_per_dist = 24000;
+#else
+UInt32 g_max_items = 120000;
+UInt32 g_cust_per_dist = 24000;
 #endif
 
 #ifdef CHCORE
