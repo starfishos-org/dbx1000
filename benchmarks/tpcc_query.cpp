@@ -39,12 +39,19 @@ void tpcc_query::gen_payment(uint64_t thd_id) {
 	int x = URand(1, 100, w_id-1);
 	int y = URand(1, 100, w_id-1);
 
-
-	if(x / 100.0 > g_perc_remote_payment) { 
+	bool cross_warehouse;
+	if (USE_TRANSACTION_CROSS_WAREHOUSE_RATIO) {
+		cross_warehouse =
+			(x <= PERC_CROSS_WAREHOUSE_TXN) && (g_num_wh > 1);
+	} else {
+		cross_warehouse =
+			x / 100.0 <= g_perc_remote_payment;
+	}
+	if (!cross_warehouse) {
 		// home warehouse
 		c_d_id = d_id;
 		c_w_id = w_id;
-	} else {	
+	} else {
 		// remote warehouse
 		c_d_id = URand(1, DIST_PER_WARE, w_id-1);
 		if(g_num_wh > 1) {
@@ -89,23 +96,32 @@ void tpcc_query::gen_new_order(uint64_t thd_id) {
 	part_to_access[0] = wh_to_part(w_id);
 	part_num = 1;
 
-#if 1 // separated local and remote items
-	/* Local items: [1, mid]; Remote items: [mid+1, g_max_items]. Separated for distinct access patterns. */
-	/* NOTE: item split disabled (local_item_max=g_max_items, remote_item_min=1) so remote
-	 * order-lines span the FULL stock range -> entire stock table becomes CXL-migratable,
-	 * raising the CXL/DRAM ratio. Revert to g_max_items/2 + (...+1) to restore the split. */
-	uint64_t local_item_max = g_max_items;
-	uint64_t remote_item_min = 1;
+#if 1 // paper item-selection path
+	/* Keep the paper workload's full item range for both local and remote
+	 * order lines; only the cross-warehouse transaction probability changes. */
+	UInt32 remote_line = ol_cnt;
+	if (USE_TRANSACTION_CROSS_WAREHOUSE_RATIO
+		&& URand(1, 100, w_id - 1) <= PERC_CROSS_WAREHOUSE_TXN
+		&& g_num_wh > 1) {
+		remote_line = URand(0, ol_cnt - 1, w_id - 1);
+	}
 	for (UInt32 oid = 0; oid < ol_cnt; oid ++) {
-		UInt32 x = URand(1, 100, w_id-1);
-		bool is_remote = (x / 100.0 <= g_perc_remote_new_order / 100.0) && (g_num_wh > 1);
+		bool is_remote;
+		if (USE_TRANSACTION_CROSS_WAREHOUSE_RATIO) {
+			is_remote = oid == remote_line;
+		} else {
+			UInt32 x = URand(1, 100, w_id-1);
+			is_remote =
+				(x / 100.0 <= g_perc_remote_new_order / 100.0)
+				&& (g_num_wh > 1);
+		}
 		if (is_remote) {
 			while((items[oid].ol_supply_w_id = URand(1, g_num_wh, w_id-1)) == w_id) {}
 			remote = true;
-			items[oid].ol_i_id = NURand(255, remote_item_min, g_max_items, w_id-1);
+			items[oid].ol_i_id = NURand(255, 1, g_max_items, w_id-1);
 		} else {
 			items[oid].ol_supply_w_id = w_id;
-			items[oid].ol_i_id = NURand(255, 1, local_item_max, w_id-1);
+			items[oid].ol_i_id = NURand(255, 1, g_max_items, w_id-1);
 		}
 		items[oid].ol_quantity = URand(1, 10, w_id-1);
 	}

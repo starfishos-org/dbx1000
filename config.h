@@ -156,9 +156,11 @@ enum TPCCTxnType {TPCC_ALL,
 extern TPCCTxnType 					g_tpcc_txn_type;
 
 //#define TXN_TYPE					TPCC_ALL
-// true: Local items [1, mid], Remote items [mid+1, g_max_items]. false: both use [1, g_max_items] (original).
-#define SEPARATE_LOCAL_REMOTE_ITEMS	true
 #define PERC_PAYMENT 				0.5
+#define USE_TRANSACTION_CROSS_WAREHOUSE_RATIO false
+#define PERC_CROSS_WAREHOUSE_TXN	80
+// Legacy per-access knobs remain authoritative unless the explicit
+// transaction-level mode above is enabled by the camera-ready sweep.
 #define PERC_REMOTE_PAYMENT		80
 #define PERC_REMOTE_NEW_ORDER		80
 // Remote (cross-machine) order lines use items 1..REMOTE_ITEM_MAX only; local use (REMOTE_ITEM_MAX+1)..g_max_items.
