@@ -330,6 +330,11 @@ void thread_t::do_exec() {
 	while (start_exec.load() == false) { }
 	DBX_ELOG( "[Thread %lu] do_exec: Got start_exec signal, entering execution loop\n", get_thd_id());
 
+#if MEASURE_DURATION_SEC > 0
+	ts_t exec_start = get_sys_clock();
+	const ts_t measure_window = (ts_t)MEASURE_DURATION_SEC * 1000000000UL;
+#endif
+
 	// Execution loop
 	while (true) {
 		// if (txn_cnt % 10000 == 0)
@@ -461,6 +466,14 @@ void thread_t::do_exec() {
 		if (rc == FINISH)
 			break;
 
+#if MEASURE_DURATION_SEC > 0
+		// Every worker measures the same interval and stops on its own clock.
+		// Nothing shared is read here, so the hot loop no longer polls a
+		// cluster-wide flag, and the window length no longer depends on which
+		// worker happens to reach its quota first.
+		if (get_sys_clock() - exec_start >= measure_window)
+			break;
+#else
 		if (txn_cnt >= MAX_TXN_PER_PART) {
 			assert(txn_cnt == MAX_TXN_PER_PART);
 	        if( !ATOM_CAS(_wl->sim_done, false, true) )
@@ -469,6 +482,7 @@ void thread_t::do_exec() {
 	    if (_wl->sim_done) {
    		    break;
    		}
+#endif
 	}
 }
 

@@ -193,6 +193,7 @@ int main(int argc, char* argv[])
 		printf("PASS! SimTime = %ld\n", endtime - starttime);
 		if (STATS_ENABLE)
 			stats.print();
+		query_queue->print_wrap_stats();
 	} else {
 		((TestWorkload *)m_wl)->summarize();
 	}

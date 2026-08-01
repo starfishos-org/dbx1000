@@ -19,14 +19,22 @@ public:
 class Query_thd {
 public:
 	void init(workload * h_wl, int thread_id);
-	base_query * get_next_query(); 
-	int q_idx;
+	base_query * get_next_query();
 #if WORKLOAD == YCSB
 	ycsb_query * queries;
-#else 
+#else
 	tpcc_query * queries;
 #endif
-	char pad[CL_SIZE - sizeof(void *) - sizeof(int)];
+	// Field order matters: each Query_thd is _mm_malloc'd on its own 64-byte
+	// boundary and pad exists to keep everything up to it inside that one
+	// cache line.  Putting the 8-byte members first leaves no alignment hole,
+	// so 8 + 8 + 8 + 4 + 36 is exactly CL_SIZE.  (With q_idx first the
+	// compiler inserts 4 bytes of padding before request_cnt and the struct
+	// spills into a second line, which is what pad is there to prevent.)
+	uint64_t request_cnt;
+	uint64_t wrap_cnt;
+	int q_idx;
+	char pad[CL_SIZE - sizeof(void *) - 2 * sizeof(uint64_t) - sizeof(int)];
 	drand48_data buffer;
 };
 
@@ -38,8 +46,16 @@ public:
 	void init(workload * h_wl);
 	void alloc_thread_array(workload * h_wl);
 	void init_per_thread(int thread_id);
-	base_query * get_next_query(uint64_t thd_id); 
-	
+	base_query * get_next_query(uint64_t thd_id);
+	// How often workers ran off the end of their pre-generated query stream
+	// and restarted it.  Under a fixed measurement window this is not rare:
+	// the stream is sized for WARMUP/thread + MAX_TXN_PER_PART queries, and a
+	// worker that outruns that replays queries the warmup phase already
+	// touched, which makes the measured interval more cache- and
+	// DSM-friendly than a fresh stream.  Print it so the effect is visible in
+	// the log instead of being invisible in the throughput number.
+	void print_wrap_stats();
+
 private:
 	static void * threadInitQuery(void * This);
 

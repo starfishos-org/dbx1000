@@ -6,8 +6,8 @@
 /***********************************************/
 
 // Distributed/NUMA configuration
-#define NUM_MACHINES				8	// Number of physical machines, configurable
-#define THREADS_PER_MACHINE			8	// Number of threads per machine
+#define NUM_MACHINES			1
+#define THREADS_PER_MACHINE			8
 #define THREAD_CNT					THREADS_PER_MACHINE * NUM_MACHINES
 #define PART_CNT					NUM_MACHINES
 // each transaction only accesses 1 virtual partition. But the lock/ts manager and index are not aware of such partitioning. VIRTUAL_PART_CNT describes the request distribution and is only used to generate queries. For HSTORE, VIRTUAL_PART_CNT should be the same as PART_CNT.
@@ -22,7 +22,7 @@
 #define CPU_FREQ 					2 	// in GHz/s
 
 // # of transactions to run for warmup
-#define WARMUP						7040000
+#define WARMUP						880000
 // YCSB or TPCC
 #define WORKLOAD 					TPCC
 // print the transaction latency distribution
@@ -118,6 +118,12 @@
 #define MAX_ROW_PER_TXN				64
 #define QUERY_INTVL 				1UL
 #define MAX_TXN_PER_PART			10000
+// Length of the measurement window, in seconds. When > 0 every worker measures
+// the same fixed interval and stops on its own clock, so aggregate throughput
+// no longer depends on which worker happens to reach its quota first. 0 keeps
+// the legacy behavior: the run ends as soon as any worker commits
+// MAX_TXN_PER_PART transactions.
+#define MEASURE_DURATION_SEC			0
 #define FIRST_PART_LOCAL 			true
 #define MAX_TUPLE_SIZE				1024 // in bytes
 // ==== [YCSB] ====
@@ -141,7 +147,7 @@
 // are not modeled.
 #define TPCC_ACCESS_ALL 			false 
 #define WH_UPDATE					true
-#define NUM_WH 						64
+#define NUM_WH						8
 // Skip init of tables never accessed during execution (ORDER, ORDER-LINE, NEW-ORDER, HISTORY).
 // They have no index and are only touched by inserts (disabled), so skipping their load is safe.
 // Removes DRAM ballast (ORDER-LINE alone is the largest table) to raise the CXL/DRAM ratio.
@@ -157,16 +163,14 @@ extern TPCCTxnType 					g_tpcc_txn_type;
 
 //#define TXN_TYPE					TPCC_ALL
 #define PERC_PAYMENT 				0.5
-#define USE_TRANSACTION_CROSS_WAREHOUSE_RATIO false
-#define PERC_CROSS_WAREHOUSE_TXN	80
+#define USE_TRANSACTION_CROSS_WAREHOUSE_RATIO	true
+#define PERC_CROSS_WAREHOUSE_TXN		15
 // Legacy per-access knobs remain authoritative unless the explicit
 // transaction-level mode above is enabled by the camera-ready sweep.
 #define PERC_REMOTE_PAYMENT		80
 #define PERC_REMOTE_NEW_ORDER		80
-// Remote (cross-machine) order lines use items 1..REMOTE_ITEM_MAX only; local use (REMOTE_ITEM_MAX+1)..g_max_items.
-#define REMOTE_ITEM_MAX 				10000
 // ITEM row size: I_DATA field length (TPC-C default 50). Larger => bigger item rows.
-#define ITEM_I_DATA_LEN 			1000
+#define ITEM_I_DATA_LEN			1000
 #define FIRSTNAME_MINLEN 			8
 #define FIRSTNAME_LEN 				16
 #define LASTNAME_LEN 				16

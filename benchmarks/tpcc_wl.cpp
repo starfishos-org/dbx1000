@@ -47,14 +47,16 @@ void tpcc_wl::init_table_with_worker_threads() {
 	printf("TPCC init: g_thread_cnt=%u, g_num_wh=%u, "
 	       "transaction_cross_warehouse_mode=%u, "
 	       "cross_warehouse_txn_pct=%u, warmup=%llu, "
-	       "max_txn_per_part=%llu, load_unused_tables=%u\n",
+	       "max_txn_per_part=%llu, load_unused_tables=%u, "
+	       "measure_duration_sec=%u\n",
 	       g_thread_cnt,
 	       g_num_wh,
 	       (unsigned)USE_TRANSACTION_CROSS_WAREHOUSE_RATIO,
 	       (unsigned)PERC_CROSS_WAREHOUSE_TXN,
 	       (unsigned long long)WARMUP,
 	       (unsigned long long)MAX_TXN_PER_PART,
-	       (unsigned)LOAD_UNUSED_TABLES);
+	       (unsigned)LOAD_UNUSED_TABLES,
+	       (unsigned)MEASURE_DURATION_SEC);
 	// Worker threads will call init_warehouse_slice() during PHASE_WORKLOAD_INIT
 }
 

@@ -59,10 +59,29 @@ Query_queue::init_per_thread(int thread_id) {
 	all_queries[thread_id]->init(_wl, thread_id);
 }
 
-base_query * 
-Query_queue::get_next_query(uint64_t thd_id) { 	
+base_query *
+Query_queue::get_next_query(uint64_t thd_id) {
 	base_query * query = all_queries[thd_id]->get_next_query();
 	return query;
+}
+
+void
+Query_queue::print_wrap_stats() {
+	uint64_t total = 0;
+	uint64_t worst = 0;
+	for (uint32_t tid = 0; tid < g_thread_cnt; tid ++) {
+		uint64_t w = all_queries[tid]->wrap_cnt;
+		total += w;
+		if (w > worst)
+			worst = w;
+	}
+	printf("[query] stream_len=%lu wraps_total=%lu wraps_max_per_thread=%lu\n",
+	       (unsigned long)all_queries[0]->request_cnt,
+	       (unsigned long)total,
+	       (unsigned long)worst);
+	if (worst > 0)
+		printf("[query] NOTE: workers replayed their pre-generated query "
+		       "stream; the measured interval is not a fresh stream\n");
 }
 
 void *
@@ -80,8 +99,8 @@ Query_queue::threadInitQuery(void * This) {
 
 void 
 Query_thd::init(workload * h_wl, int thread_id) {
-	uint64_t request_cnt;
 	q_idx = 0;
+	wrap_cnt = 0;
 	request_cnt = WARMUP / g_thread_cnt + MAX_TXN_PER_PART + 4;
 #if ABORT_BUFFER_ENABLE
     request_cnt += ABORT_BUFFER_SIZE;
@@ -104,8 +123,15 @@ Query_thd::init(workload * h_wl, int thread_id) {
 	}
 }
 
-base_query * 
+base_query *
 Query_thd::get_next_query() {
+	// Under a fixed-duration window a worker can outlive its pre-generated
+	// query stream, so wrap instead of running off the end of the array.
+	// Counted, not silent: see Query_queue::print_wrap_stats().
+	if ((uint64_t)q_idx >= request_cnt) {
+		q_idx = 0;
+		wrap_cnt ++;
+	}
 	base_query * query = &queries[q_idx++];
 	return query;
 }
