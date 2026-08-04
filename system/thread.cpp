@@ -25,6 +25,7 @@ void thread_t::init(uint64_t thd_id, workload * workload) {
 		_abort_buffer[i].query = NULL;
 	_abort_buffer_empty_slots = _abort_buffer_size;
 	_abort_buffer_enable = (g_params["abort_buffer_enable"] == "true");
+	_query_stream = NULL;
 }
 
 uint64_t thread_t::get_thd_id() { return _thd_id; }
@@ -110,6 +111,14 @@ void thread_t::do_workload_init() {
 	} else if (WORKLOAD == TPCC) {
 #if WORKLOAD == TPCC
 		tpcc_wl * tpcc_workload = (tpcc_wl *)_wl;
+		int machine_id = get_machine_id(get_thd_id());
+		int local_thd_id = get_thd_id() % g_threads_per_machine;
+		if (local_thd_id == 0)
+			tpcc_workload->init_machine_partition(machine_id);
+		pthread_barrier_wait(&warmup_bar);
+		if (local_thd_id == 0)
+			tpcc_workload->init_machine_views(machine_id);
+		pthread_barrier_wait(&warmup_bar);
 		// All threads participate, init_warehouse_slice() handles distribution
 		tpcc_workload->init_warehouse_slice(get_thd_id());
 #endif
@@ -123,6 +132,7 @@ void thread_t::do_query_init() {
 	if (WORKLOAD != TEST && query_queue != NULL) {
 		DBX_ELOG( "[Thread %lu] do_query_init: Calling query_queue->init_per_thread\n", get_thd_id());
 		query_queue->init_per_thread(get_thd_id());
+		_query_stream = query_queue->get_thread_query(get_thd_id());
 		DBX_ELOG( "[Thread %lu] do_query_init: Finished init_per_thread\n", get_thd_id());
 	}
 	DBX_ELOG( "[Thread %lu] do_query_init: Exit\n", get_thd_id());
@@ -182,7 +192,7 @@ void thread_t::do_warmup() {
 						usleep((min_ready_time - curr_time) / 1000);
 					}
 					else if (m_query == NULL) {
-						m_query = query_queue->get_next_query( _thd_id );
+						m_query = _query_stream->get_next_query();
 					#if CC_ALG == WAIT_DIE
 						m_txn->set_ts(get_next_ts());
 					#endif
@@ -192,7 +202,7 @@ void thread_t::do_warmup() {
 				}
 			} else {
 				if (rc == RCOK)
-					m_query = query_queue->get_next_query( _thd_id );
+				m_query = _query_stream->get_next_query();
 			}
 		}
 		INC_STATS(_thd_id, time_query, get_sys_clock() - starttime);
@@ -324,6 +334,13 @@ void thread_t::do_exec() {
 	base_query * m_query = NULL;
 	uint64_t thd_txn_id = 0;
 	UInt64 txn_cnt = 0;
+#if MEASURE_DURATION_SEC == 0
+	volatile bool *local_sim_done = &_wl->sim_done;
+#if WORKLOAD == TPCC
+	local_sim_done = &static_cast<tpcc_wl *>(_wl)->state_for_machine(
+		get_machine_id(get_thd_id()))->sim_done;
+#endif
+#endif
 	
 	// Wait for start_exec signal from main thread
 	DBX_ELOG( "[Thread %lu] do_exec: Waiting for start_exec signal\n", get_thd_id());
@@ -365,7 +382,7 @@ void thread_t::do_exec() {
 						usleep((min_ready_time - curr_time) / 1000);
 					}
 					else if (m_query == NULL) {
-						m_query = query_queue->get_next_query( _thd_id );
+						m_query = _query_stream->get_next_query();
 					#if CC_ALG == WAIT_DIE
 						m_txn->set_ts(get_next_ts());
 					#endif
@@ -375,7 +392,7 @@ void thread_t::do_exec() {
 				}
 			} else {
 				if (rc == RCOK)
-					m_query = query_queue->get_next_query( _thd_id );
+				m_query = _query_stream->get_next_query();
 			}
 		}
 		INC_STATS(_thd_id, time_query, get_sys_clock() - starttime);
@@ -476,12 +493,17 @@ void thread_t::do_exec() {
 #else
 		if (txn_cnt >= MAX_TXN_PER_PART) {
 			assert(txn_cnt == MAX_TXN_PER_PART);
-	        if( !ATOM_CAS(_wl->sim_done, false, true) )
+			if (!ATOM_CAS(_wl->sim_done, false, true))
 				assert( _wl->sim_done);
-	    }
-	    if (_wl->sim_done) {
-   		    break;
-   		}
+			__atomic_store_n(local_sim_done, true, __ATOMIC_RELEASE);
+		}
+		// Cross-machine completion remains shared, but each machine amortizes
+		// that CXL read and lets its workers poll a local DRAM cache line.
+		if ((txn_cnt & 63) == 0 &&
+		    __atomic_load_n(&_wl->sim_done, __ATOMIC_ACQUIRE))
+			__atomic_store_n(local_sim_done, true, __ATOMIC_RELEASE);
+		if (__atomic_load_n(local_sim_done, __ATOMIC_ACQUIRE))
+			break;
 #endif
 	}
 }

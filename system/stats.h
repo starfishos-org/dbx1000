@@ -62,3 +62,6 @@ public:
 	void print();
 	void print_lat_distr();
 };
+
+extern __thread Stats_thd *dbx_stats_local;
+extern __thread Stats_tmp *dbx_tmp_stats_local;

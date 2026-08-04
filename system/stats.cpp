@@ -2,9 +2,13 @@
 #include "helper.h"
 #include "stats.h"
 #include "mem_alloc.h"
+#include "placement.h"
 
 #define BILLION 1000000000UL
 #define MILLION 1000000UL
+
+__thread Stats_thd *dbx_stats_local;
+__thread Stats_tmp *dbx_tmp_stats_local;
 
 void Stats_thd::init(uint64_t thd_id) {
 	clear();
@@ -46,10 +50,10 @@ void Stats_tmp::clear() {
 void Stats::init() {
 	if (!STATS_ENABLE) 
 		return;
-	_stats = (Stats_thd**) 
-			_mm_malloc(sizeof(Stats_thd*) * g_thread_cnt, 64);
-	tmp_stats = (Stats_tmp**) 
-			_mm_malloc(sizeof(Stats_tmp*) * g_thread_cnt, 64);
+	_stats = static_cast<Stats_thd **>(
+		dbx_shared_calloc(g_thread_cnt, sizeof(*_stats)));
+	tmp_stats = static_cast<Stats_tmp **>(
+		dbx_shared_calloc(g_thread_cnt, sizeof(*tmp_stats)));
 	dl_detect_time = 0;
 	dl_wait_time = 0;
 	deadlock = 0;
@@ -63,15 +67,19 @@ void Stats::init(uint64_t thread_id) {
 		_mm_malloc(sizeof(Stats_thd), 64);
 	tmp_stats[thread_id] = (Stats_tmp *)
 		_mm_malloc(sizeof(Stats_tmp), 64);
+	dbx_stats_local = _stats[thread_id];
+	dbx_tmp_stats_local = tmp_stats[thread_id];
 
-	_stats[thread_id]->init(thread_id);
-	tmp_stats[thread_id]->init();
+	dbx_stats_local->init(thread_id);
+	dbx_tmp_stats_local->init();
 }
 
 void Stats::clear(uint64_t tid) {
 	if (STATS_ENABLE) {
-		_stats[tid]->clear();
-		tmp_stats[tid]->clear();
+		assert(dbx_stats_local == _stats[tid]);
+		assert(dbx_tmp_stats_local == tmp_stats[tid]);
+		dbx_stats_local->clear();
+		dbx_tmp_stats_local->clear();
 
 		dl_detect_time = 0;
 		dl_wait_time = 0;
@@ -82,26 +90,26 @@ void Stats::clear(uint64_t tid) {
 
 void Stats::add_debug(uint64_t thd_id, uint64_t value, uint32_t select) {
 	if (g_prt_lat_distr && warmup_finish) {
-		uint64_t tnum = _stats[thd_id]->txn_cnt;
+		uint64_t tnum = dbx_stats_local->txn_cnt;
 		if (select == 1)
-			_stats[thd_id]->all_debug1[tnum] = value;
+			dbx_stats_local->all_debug1[tnum] = value;
 		else if (select == 2)
-			_stats[thd_id]->all_debug2[tnum] = value;
+			dbx_stats_local->all_debug2[tnum] = value;
 	}
 }
 
 void Stats::commit(uint64_t thd_id) {
 	if (STATS_ENABLE) {
-		_stats[thd_id]->time_man += tmp_stats[thd_id]->time_man;
-		_stats[thd_id]->time_index += tmp_stats[thd_id]->time_index;
-		_stats[thd_id]->time_wait += tmp_stats[thd_id]->time_wait;
-		tmp_stats[thd_id]->init();
+		dbx_stats_local->time_man += dbx_tmp_stats_local->time_man;
+		dbx_stats_local->time_index += dbx_tmp_stats_local->time_index;
+		dbx_stats_local->time_wait += dbx_tmp_stats_local->time_wait;
+		dbx_tmp_stats_local->init();
 	}
 }
 
 void Stats::abort(uint64_t thd_id) {	
 	if (STATS_ENABLE) 
-		tmp_stats[thd_id]->init();
+		dbx_tmp_stats_local->init();
 }
 
 void Stats::print() {

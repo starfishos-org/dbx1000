@@ -92,11 +92,11 @@ int get_local_wh_count(int machine_id);
 /************************************************/
 #define INC_STATS(tid, name, value) \
 	if (STATS_ENABLE) \
-		stats._stats[tid]->name += value;
+		dbx_stats_local->name += value;
 
 #define INC_TMP_STATS(tid, name, value) \
 	if (STATS_ENABLE) \
-		stats.tmp_stats[tid]->name += value;
+		dbx_tmp_stats_local->name += value;
 
 #define INC_GLOB_STATS(name, value) \
 	if (STATS_ENABLE) \

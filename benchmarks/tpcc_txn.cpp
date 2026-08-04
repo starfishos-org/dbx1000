@@ -13,6 +13,8 @@
 void tpcc_txn_man::init(thread_t * h_thd, workload * h_wl, uint64_t thd_id) {
 	txn_man::init(h_thd, h_wl, thd_id);
 	_wl = (tpcc_wl *) h_wl;
+	_state = _wl->state_for_machine(get_machine_id(thd_id));
+	_item_part = _state->item_part;
 }
 
 RC tpcc_txn_man::run_txn(base_query * query) {
@@ -54,7 +56,7 @@ RC tpcc_txn_man::run_payment(tpcc_query * query) {
 	// TODO for variable length variable (string). Should store the size of 
 	// the variable.
 	key = query->w_id;
-	INDEX * index = _wl->i_warehouse; 
+	INDEX * index = _state->i_warehouse;
 	item = index_read(index, key, wh_to_part(w_id));
 	assert(item != NULL);
 	row_t * r_wh = ((row_t *)item->location);
@@ -82,7 +84,7 @@ RC tpcc_txn_man::run_payment(tpcc_query * query) {
 		WHERE d_w_id=:w_id AND d_id=:d_id;
 	+=====================================================*/
 	key = distKey(query->d_id, query->d_w_id);
-	item = index_read(_wl->i_district, key, wh_to_part(w_id));
+	item = index_read(_state->i_district, key, wh_to_part(w_id));
 	assert(item != NULL);
 	row_t * r_dist = ((row_t *)item->location);
 	row_t * r_dist_local = get_row(r_dist, WR);
@@ -125,7 +127,7 @@ RC tpcc_txn_man::run_payment(tpcc_query * query) {
 		uint64_t key = custNPKey(query->c_last, query->c_d_id, query->c_w_id);
 		// XXX: the list is not sorted. But let's assume it's sorted... 
 		// The performance won't be much different.
-		INDEX * index = _wl->i_customer_last;
+		INDEX * index = _state->i_customer_last;
 		item = index_read(index, key, wh_to_part(c_w_id));
 		assert(item != NULL);
 		
@@ -163,7 +165,7 @@ RC tpcc_txn_man::run_payment(tpcc_query * query) {
 			WHERE c_w_id=:c_w_id AND c_d_id=:c_d_id AND c_id=:c_id;
 		+======================================================================*/
 		key = custKey(query->c_id, query->c_d_id, query->c_w_id);
-		INDEX * index = _wl->i_customer_id;
+		INDEX * index = _state->i_customer_id;
 		item = index_read(index, key, wh_to_part(c_w_id));
 		assert(item != NULL);
 		r_cust = (row_t *) item->location;
@@ -257,7 +259,7 @@ RC tpcc_txn_man::run_new_order(tpcc_query * query) {
 		WHERE w_id = :w_id AND c_w_id = w_id AND c_d_id = :d_id AND c_id = :c_id;
 	+========================================================================*/
 	key = w_id;
-	index = _wl->i_warehouse; 
+	index = _state->i_warehouse;
 	item = index_read(index, key, wh_to_part(w_id));
 	assert(item != NULL);
 	row_t * r_wh = ((row_t *)item->location);
@@ -270,7 +272,7 @@ RC tpcc_txn_man::run_new_order(tpcc_query * query) {
 	double w_tax;
 	r_wh_local->get_value(W_TAX, w_tax); 
 	key = custKey(c_id, d_id, w_id);
-	index = _wl->i_customer_id;
+	index = _state->i_customer_id;
 	item = index_read(index, key, wh_to_part(w_id));
 	assert(item != NULL);
 	row_t * r_cust = (row_t *) item->location;
@@ -293,7 +295,7 @@ RC tpcc_txn_man::run_new_order(tpcc_query * query) {
 		WH ERE d _id = :d_id AN D d _w _id = :w _id ;
 	+===================================================*/
 	key = distKey(d_id, w_id);
-	item = index_read(_wl->i_district, key, wh_to_part(w_id));
+	item = index_read(_state->i_district, key, wh_to_part(w_id));
 	assert(item != NULL);
 	row_t * r_dist = ((row_t *)item->location);
 	row_t * r_dist_local = get_row(r_dist, WR);
@@ -345,7 +347,7 @@ RC tpcc_txn_man::run_new_order(tpcc_query * query) {
 			WHERE i_id = :ol_i_id;
 		+===========================================*/
 		key = ol_i_id;
-		item = index_read(_wl->i_item, key, 0);
+		item = index_read(_state->i_item, key, _item_part);
 		assert(item != NULL);
 		row_t * r_item = ((row_t *)item->location);
 
@@ -375,7 +377,7 @@ RC tpcc_txn_man::run_new_order(tpcc_query * query) {
 		+===============================================*/
 
 		uint64_t stock_key = stockKey(ol_i_id, ol_supply_w_id);
-		INDEX * stock_index = _wl->i_stock;
+		INDEX * stock_index = _state->i_stock;
 		itemid_t * stock_item;
 		index_read(stock_index, stock_key, wh_to_part(ol_supply_w_id), stock_item);
 		assert(item != NULL);
@@ -463,7 +465,7 @@ tpcc_txn_man::run_order_status(tpcc_query * query) {
 		uint64_t key = custNPKey(query->c_last, query->c_d_id, query->c_w_id);
 		// XXX: the list is not sorted. But let's assume it's sorted... 
 		// The performance won't be much different.
-		INDEX * index = _wl->i_customer_last;
+		INDEX * index = _state->i_customer_last;
 		uint64_t thd_id = get_thd_id();
 		itemid_t * item = index_read(index, key, wh_to_part(query->c_w_id));
 		int cnt = 0;
@@ -482,7 +484,7 @@ tpcc_txn_man::run_order_status(tpcc_query * query) {
 		// FROM customer
 		// WHERE c_id=:c_id AND c_d_id=:d_id AND c_w_id=:w_id;
 		uint64_t key = custKey(query->c_id, query->c_d_id, query->c_w_id);
-		INDEX * index = _wl->i_customer_id;
+		INDEX * index = _state->i_customer_id;
 		itemid_t * item = index_read(index, key, wh_to_part(query->c_w_id));
 		r_cust = (row_t *) item->location;
 	}
@@ -502,7 +504,7 @@ tpcc_txn_man::run_order_status(tpcc_query * query) {
 	// INTO :o_id, :o_carrier_id, :entdate FROM orders
 	// ORDER BY o_id DESC;
 	uint64_t key = custKey(query->c_id, query->c_d_id, query->c_w_id);
-	INDEX * index = _wl->i_order;
+	INDEX * index = _state->i_order;
 	itemid_t * item = index_read(index, key, wh_to_part(query->c_w_id));
 	row_t * r_order = (row_t *) item->location;
 	row_t * r_order_local = get_row(r_order, RD);
@@ -540,7 +542,7 @@ tpcc_txn_man::run_order_status(tpcc_query * query) {
 	//		INTO :ol_i_id[i], :ol_supply_w_id[i], :ol_quantity[i], :ol_amount[i], :ol_delivery_d[i];
 	// }
 	key = orderlineKey(query->w_id, query->d_id, o_id);
-	index = _wl->i_orderline;
+	index = _state->i_orderline;
 	item = index_read(index, key, wh_to_part(query->w_id));
 	assert(item != NULL);
 #if TPCC_ACCESS_ALL
@@ -576,7 +578,7 @@ tpcc_txn_man::run_delivery(tpcc_query * query) {
 
 	for (int d_id = 1; d_id <= DIST_PER_WARE; d_id++) {
 		uint64_t key = distKey(d_id, query->w_id);
-		INDEX * index = _wl->i_orderline_wd;
+		INDEX * index = _state->i_orderline_wd;
 		itemid_t * item = index_read(index, key, wh_to_part(query->w_id));
 		assert(item != NULL);
 		while (item->next != NULL) {
@@ -593,7 +595,7 @@ tpcc_txn_man::run_delivery(tpcc_query * query) {
 		r_orderling->get_value(OL_O_ID, no_o_id);
 		// TODO the orderline row should be removed from the table and indexes.
 		
-		index = _wl->i_order;
+		index = _state->i_order;
 		key = orderPrimaryKey(query->w_id, d_id, no_o_id);
 		itemid_t * item = index_read(index, key, wh_to_part(query->w_id));
 		row_t * r_order = (row_t *)item->location;
@@ -603,7 +605,7 @@ tpcc_txn_man::run_delivery(tpcc_query * query) {
 		r_order_local->get_value(O_C_ID, o_c_id);
 		r_order_local->set_value(O_CARRIER_ID, query->o_carrier_id);
 
-		item = index_read(_wl->i_order_line, orderlineKey(query->w_id, d_id, no_o_id));
+		item = index_read(_state->i_orderline, orderlineKey(query->w_id, d_id, no_o_id));
 		double sum_ol_amount;
 		double ol_amount;
 		while (item != NULL) {
@@ -615,7 +617,7 @@ tpcc_txn_man::run_delivery(tpcc_query * query) {
 		}
 		
 		key = custKey(o_c_id, d_id, query->w_id);
-		itemid_t * item = index_read(_wl->i_customer_id, key, wh_to_part(query->w_id));
+		itemid_t * item = index_read(_state->i_customer_id, key, wh_to_part(query->w_id));
 		row_t * r_cust = (row_t *)item->location;
 		double c_balance;
 		uint64_t c_delivery_cnt;

@@ -46,6 +46,7 @@ public:
 	void init(workload * h_wl);
 	void alloc_thread_array(workload * h_wl);
 	void init_per_thread(int thread_id);
+	Query_thd *get_thread_query(uint64_t thd_id);
 	base_query * get_next_query(uint64_t thd_id);
 	// How often workers ran off the end of their pre-generated query stream
 	// and restarted it.  Under a fixed measurement window this is not rare:

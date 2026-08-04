@@ -8,6 +8,27 @@ class table_t;
 class INDEX;
 class tpcc_query;
 
+struct tpcc_machine_state {
+	table_t *t_warehouse;
+	table_t *t_district;
+	table_t *t_customer;
+	table_t *t_history;
+	table_t *t_neworder;
+	table_t *t_order;
+	table_t *t_orderline;
+	table_t *t_item;
+	table_t *t_stock;
+	INDEX *i_item;
+	INDEX *i_warehouse;
+	INDEX *i_district;
+	INDEX *i_customer_id;
+	INDEX *i_customer_last;
+	INDEX *i_stock;
+	uint64_t item_part;
+	bool owns_item_replica;
+	volatile bool sim_done;
+};
+
 class tpcc_wl : public workload {
 public:
 	RC init();
@@ -38,11 +59,15 @@ public:
 	uint32_t next_tid;
 	
 	// Called by worker threads for table initialization
+	void init_machine_partition(uint64_t machine_id);
+	void init_machine_views(uint64_t machine_id);
+	tpcc_machine_state *state_for_machine(uint64_t machine_id) const;
 	void * init_warehouse_slice(uint64_t thd_id);
 	void init_table_with_worker_threads();
 private:
+	tpcc_machine_state **machine_states;
 	uint64_t num_wh;
-	void init_tab_item();
+	void init_tab_item(uint64_t machine_id);
 	void init_tab_wh(uint32_t wid);
 	void init_tab_dist(uint64_t w_id);
 	void init_tab_stock(uint64_t w_id);
@@ -70,6 +95,8 @@ public:
 	RC run_txn(base_query * query);
 private:
 	tpcc_wl * _wl;
+	tpcc_machine_state *_state;
+	uint64_t _item_part;
 	RC run_payment(tpcc_query * m_query);
 	RC run_new_order(tpcc_query * m_query);
 	RC run_order_status(tpcc_query * query);

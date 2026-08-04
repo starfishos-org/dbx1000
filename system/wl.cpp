@@ -7,6 +7,7 @@
 #include "index_btree.h"
 #include "catalog.h"
 #include "mem_alloc.h"
+#include "placement.h"
 
 RC workload::init() {
 	sim_done = false;
@@ -23,7 +24,8 @@ RC workload::init_schema(string schema_file) {
 		if (line.compare(0, 6, "TABLE=") == 0) {
 			string tname;
 			tname = &line[6];
-			schema = (Catalog *) _mm_malloc(sizeof(Catalog), CL_SIZE);
+			schema = static_cast<Catalog *>(dbx_shared_alloc(sizeof(Catalog)));
+			new(schema) Catalog();
 			getline(fin, line);
 			int col_count = 0;
 			// Read all fields for this table.
@@ -59,7 +61,9 @@ RC workload::init_schema(string schema_file) {
                 schema->add_col((char *)name.c_str(), size, (char *)type.c_str());
 				col_count ++;
 			}
-			table_t * cur_tab = (table_t *) _mm_malloc(sizeof(table_t), CL_SIZE);
+			table_t * cur_tab = static_cast<table_t *>(
+				dbx_shared_alloc(sizeof(table_t)));
+			new(cur_tab) table_t();
 			cur_tab->init(schema);
 			tables[tname] = cur_tab;
         } else if (!line.compare(0, 6, "INDEX=")) {
@@ -80,11 +84,16 @@ RC workload::init_schema(string schema_file) {
 			}
 			
 			string tname(items[0]);
-			INDEX * index = (INDEX *) _mm_malloc(sizeof(INDEX), 64);
+			INDEX * index = static_cast<INDEX *>(dbx_shared_alloc(sizeof(INDEX)));
 			new(index) INDEX();
 			int part_cnt = (CENTRAL_INDEX)? 1 : g_part_cnt;
-			if (tname == "ITEM")
+			if (tname == "ITEM") {
+#ifdef DBX_LOCAL_ITEM_REPLICA
+				part_cnt = g_part_cnt;
+#else
 				part_cnt = 1;
+#endif
+			}
 #if INDEX_STRUCT == IDX_HASH
 	#if WORKLOAD == YCSB
 			index->init(part_cnt, tables[tname], g_synth_table_size * 2);
@@ -96,13 +105,13 @@ RC workload::init_schema(string schema_file) {
 			// machine (part_cnt=1) concentrates all warehouses' keys into one partition,
 			// so a fixed per-partition bucket count would otherwise overload it.
 			uint64_t est_keys;
-			if (tname == "ITEM")           est_keys = (uint64_t)g_max_items;
+			if (tname == "ITEM")           est_keys = (uint64_t)g_max_items * part_cnt;
 			else if (tname == "STOCK")     est_keys = (uint64_t)g_max_items * g_num_wh;
 			else if (tname == "CUSTOMER")  est_keys = (uint64_t)g_cust_per_dist * DIST_PER_WARE * g_num_wh;
 			else if (tname == "DISTRICT")  est_keys = (uint64_t)DIST_PER_WARE * g_num_wh;
 			else if (tname == "WAREHOUSE") est_keys = (uint64_t)g_num_wh;
 			else                           est_keys = (uint64_t)stoi( items[1] ) * part_cnt;
-			// Floor at the schema-provided count (×part_cnt); grow to ~1 key/bucket when scaled up.
+			// Floor at the schema-provided count (x part_cnt); grow to about one key per bucket when scaled up.
 			uint64_t bucket_cnt = (uint64_t)stoi( items[1] ) * part_cnt;
 			if (est_keys > bucket_cnt) bucket_cnt = est_keys;
 			index->init(part_cnt, tables[tname], bucket_cnt);
@@ -138,5 +147,3 @@ void workload::index_insert(INDEX * index, uint64_t key, row_t * row, int64_t pa
 
     assert( index->index_insert(key, m_item, pid) == RCOK );
 }
-
-

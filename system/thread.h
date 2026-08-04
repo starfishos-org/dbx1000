@@ -4,6 +4,7 @@
 
 class workload;
 class base_query;
+class Query_thd;
 
 class thread_t {
 public:
@@ -48,4 +49,5 @@ private:
 	int _abort_buffer_size;
 	int _abort_buffer_empty_slots;
 	bool _abort_buffer_enable;
+	Query_thd *_query_stream;
 };

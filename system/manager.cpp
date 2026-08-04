@@ -2,21 +2,25 @@
 #include "row.h"
 #include "txn.h"
 #include "pthread.h"
+#include "placement.h"
 
 void Manager::init() {
-	timestamp = (uint64_t *) _mm_malloc(sizeof(uint64_t), 64);
+	timestamp = static_cast<uint64_t *>(dbx_shared_alloc(sizeof(uint64_t)));
 	*timestamp = 1;
 	_last_min_ts_time = 0;
 	_min_ts = 0;
-	_epoch = (uint64_t *) _mm_malloc(sizeof(uint64_t), 64);
-	_last_epoch_update_time = (ts_t *) _mm_malloc(sizeof(uint64_t), 64);
-	_epoch = 0;
-	_last_epoch_update_time = 0;
-	all_ts = (ts_t volatile **) _mm_malloc(sizeof(ts_t *) * g_thread_cnt, 64);
+	_epoch = static_cast<uint64_t *>(dbx_shared_alloc(sizeof(uint64_t)));
+	_last_epoch_update_time = static_cast<ts_t *>(
+		dbx_shared_alloc(sizeof(uint64_t)));
+	*_epoch = 0;
+	*_last_epoch_update_time = 0;
+	all_ts = static_cast<ts_t volatile **>(
+		dbx_shared_alloc(sizeof(ts_t *) * g_thread_cnt));
 	for (uint32_t i = 0; i < g_thread_cnt; i++) 
-		all_ts[i] = (ts_t *) _mm_malloc(sizeof(ts_t), 64);
+		all_ts[i] = static_cast<ts_t *>(dbx_shared_alloc(sizeof(ts_t)));
 
-	_all_txns = new txn_man * [g_thread_cnt];
+	_all_txns = static_cast<txn_man **>(
+		dbx_shared_calloc(g_thread_cnt, sizeof(*_all_txns)));
 	for (UInt32 i = 0; i < g_thread_cnt; i++) {
 		*all_ts[i] = UINT64_MAX;
 		_all_txns[i] = NULL;

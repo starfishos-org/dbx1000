@@ -6,6 +6,7 @@
 #include "ycsb_query.h"
 #include "tpcc_query.h"
 #include "tpcc_helper.h"
+#include "placement.h"
 
 /*************************************************/
 //     class Query_queue
@@ -14,7 +15,8 @@ int Query_queue::_next_tid;
 
 void 
 Query_queue::alloc_thread_array(workload * h_wl) {
-	all_queries = new Query_thd * [g_thread_cnt];
+	all_queries = static_cast<Query_thd **>(
+		dbx_shared_calloc(g_thread_cnt, sizeof(*all_queries)));
 	_wl = h_wl;
 	_next_tid = 0;
 
@@ -28,7 +30,8 @@ Query_queue::alloc_thread_array(workload * h_wl) {
 
 void 
 Query_queue::init(workload * h_wl) {
-	all_queries = new Query_thd * [g_thread_cnt];
+	all_queries = static_cast<Query_thd **>(
+		dbx_shared_calloc(g_thread_cnt, sizeof(*all_queries)));
 	_wl = h_wl;
 	_next_tid = 0;
 	
@@ -61,8 +64,13 @@ Query_queue::init_per_thread(int thread_id) {
 
 base_query *
 Query_queue::get_next_query(uint64_t thd_id) {
-	base_query * query = all_queries[thd_id]->get_next_query();
+	base_query * query = get_thread_query(thd_id)->get_next_query();
 	return query;
+}
+
+Query_thd *Query_queue::get_thread_query(uint64_t thd_id) {
+	assert(thd_id < g_thread_cnt && all_queries[thd_id] != NULL);
+	return all_queries[thd_id];
 }
 
 void

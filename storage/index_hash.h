@@ -40,6 +40,9 @@ public:
 	RC 			init(int part_cnt, 
 					table_t * table, 
 					uint64_t bucket_cnt);
+	void		init_part(uint64_t part_id, const char *name);
+	IndexHash	*clone_local(table_t *local_table) const;
+	uint64_t	part_count() const { return _part_cnt; }
 	bool 		index_exist(idx_key_t key); // check if the key exist.
 	RC 			index_insert(idx_key_t key, itemid_t * item, int part_id=-1);
 	// the following call returns a single item
@@ -56,4 +59,5 @@ private:
 	BucketHeader ** 	_buckets;
 	uint64_t	 		_bucket_cnt;
 	uint64_t 			_bucket_cnt_per_part;
+	uint64_t			_part_cnt;
 };

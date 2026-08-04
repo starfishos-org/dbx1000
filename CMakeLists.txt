@@ -39,6 +39,7 @@ target_include_directories(rundb PRIVATE
 )
 
 if (${OS} STREQUAL "CHCORE")
+  include(${CHCORE_PROJECT_DIR}/kernel/dsm_config.cmake)
   if (CHCORE_USER_STATIC_APPS)
     target_link_options(rundb PRIVATE -static)
     target_link_libraries(rundb PRIVATE rpmalloc-static libc-static libstdc++-static)
@@ -48,6 +49,9 @@ if (${OS} STREQUAL "CHCORE")
     target_link_options(rundb PRIVATE -pie)
   endif()
   target_compile_definitions(rundb PRIVATE DSM_ENABLED ${OS})
+  if (DSM_USER_MALLOC_MODE STREQUAL "DEFAULT_DRAM")
+    target_compile_definitions(rundb PRIVATE DBX_LOCAL_ITEM_REPLICA)
+  endif()
   add_custom_target(
     rundb-copy-data
     COMMAND rsync -a ${CMAKE_CURRENT_BINARY_DIR}/rundb ${build_ramdisk_dir}/rundb.bin

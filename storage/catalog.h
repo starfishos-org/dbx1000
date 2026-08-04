@@ -37,6 +37,7 @@ public:
 	// field_size is the size of each each field.
 	void init(const char * table_name, int field_cnt);
 	void add_col(char * col_name, uint64_t size, char * type);
+	Catalog *clone_local() const;
 
 	UInt32 			field_cnt;
  	const char * 	table_name;
@@ -56,4 +57,3 @@ public:
 	Column * 		_columns;
 	UInt32 			tuple_size;
 };
-

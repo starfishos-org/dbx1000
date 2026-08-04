@@ -9,10 +9,11 @@
 #include "plock.h"
 #include "occ.h"
 #include "vll.h"
+#include "placement.h"
 
 void * f(void *);
 
-thread_t ** m_thds;
+static workload *m_wl;
 
 #ifdef CHCORE
 extern "C" {
@@ -36,19 +37,22 @@ int main(int argc, char* argv[])
 	
 	mem_allocator.init(g_part_cnt, MEM_SIZE / g_part_cnt); 
 	stats.init();
-	glob_manager = (Manager *) _mm_malloc(sizeof(Manager), 64);
+	glob_manager = static_cast<Manager *>(dbx_shared_alloc(sizeof(Manager)));
+	new(glob_manager) Manager();
 	glob_manager->init();
 	if (g_cc_alg == DL_DETECT) 
 		dl_detector.init();
 	DBX_LOG("mem_allocator initialized!\n");
-	workload * m_wl;
 	switch (WORKLOAD) {
 		case YCSB :
-			m_wl = new ycsb_wl; break;
+			m_wl = static_cast<ycsb_wl *>(dbx_shared_alloc(sizeof(ycsb_wl)));
+			new(m_wl) ycsb_wl(); break;
 		case TPCC :
-			m_wl = new tpcc_wl; break;
+			m_wl = static_cast<tpcc_wl *>(dbx_shared_alloc(sizeof(tpcc_wl)));
+			new(m_wl) tpcc_wl(); break;
 		case TEST :
-			m_wl = new TestWorkload; 
+			m_wl = static_cast<TestWorkload *>(dbx_shared_alloc(sizeof(TestWorkload)));
+			new(m_wl) TestWorkload();
 			((TestWorkload *)m_wl)->tick();
 			break;
 		default:
@@ -60,13 +64,12 @@ int main(int argc, char* argv[])
 	
 	uint64_t thd_cnt = g_thread_cnt;
 	pthread_t p_thds[thd_cnt];
-	m_thds = new thread_t * [thd_cnt];
-	for (uint32_t i = 0; i < thd_cnt; i++)
-		m_thds[i] = (thread_t *) _mm_malloc(sizeof(thread_t), 64);
 	
 	// query_queue should be the last one to be initialized!!!
 	// because it collects txn latency
-	query_queue = (Query_queue *) _mm_malloc(sizeof(Query_queue), 64);
+	query_queue = static_cast<Query_queue *>(
+		dbx_shared_alloc(sizeof(Query_queue)));
+	new(query_queue) Query_queue();
 	if (WORKLOAD != TEST) {
 		query_queue->alloc_thread_array(m_wl);
 	}
@@ -81,9 +84,6 @@ int main(int argc, char* argv[])
 #elif CC_ALG == VLL
 	vll_man.init();
 #endif
-
-	for (uint32_t i = 0; i < thd_cnt; i++) 
-		m_thds[i]->init(i, m_wl);
 
 	// Prepare workload data structures BEFORE creating threads
 	DBX_LOG("Preparing workload data structures...\n");
@@ -203,6 +203,12 @@ int main(int argc, char* argv[])
 
 void * f(void * id) {
 	uint64_t tid = (uint64_t)id;
-	m_thds[tid]->run();
+	#ifdef CHCORE
+		set_affinity(get_bind_cpu_id(tid));
+	#endif
+	thread_t *thread = static_cast<thread_t *>(
+		_mm_malloc(sizeof(thread_t), 64));
+	thread->init(tid, m_wl);
+	thread->run();
 	return NULL;
 }

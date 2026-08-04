@@ -11,6 +11,7 @@ class table_t
 {
 public:
 	void init(Catalog * schema);
+	table_t *clone_local() const;
 	// row lookup should be done with index. But index does not have
 	// records for new rows. get_new_row returns the pointer to a 
 	// new row.	

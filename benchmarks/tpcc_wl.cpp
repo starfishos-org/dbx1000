@@ -11,6 +11,7 @@
 #include "query.h"
 #include "txn.h"
 #include "mem_alloc.h"
+#include "placement.h"
 #include "tpcc_const.h"
 
 RC tpcc_wl::init() {
@@ -38,11 +39,10 @@ RC tpcc_wl::init() {
 
 void tpcc_wl::init_table_with_worker_threads() {
 	num_wh = g_num_wh;
-	tpcc_buffer = new drand48_data * [g_num_wh];
-	// Initialize all buffer pointers to NULL
-	for (uint32_t i = 0; i < g_num_wh; i++) {
-		tpcc_buffer[i] = NULL;
-	}
+	tpcc_buffer = static_cast<drand48_data **>(
+		dbx_shared_calloc(g_num_wh, sizeof(*tpcc_buffer)));
+	machine_states = static_cast<tpcc_machine_state **>(
+		dbx_shared_calloc(g_num_machines, sizeof(*machine_states)));
 	next_tid = 0;
 	printf("TPCC init: g_thread_cnt=%u, g_num_wh=%u, "
 	       "transaction_cross_warehouse_mode=%u, "
@@ -58,6 +58,59 @@ void tpcc_wl::init_table_with_worker_threads() {
 	       (unsigned)LOAD_UNUSED_TABLES,
 	       (unsigned)MEASURE_DURATION_SEC);
 	// Worker threads will call init_warehouse_slice() during PHASE_WORKLOAD_INIT
+}
+
+void tpcc_wl::init_machine_partition(uint64_t machine_id) {
+	assert(machine_id < g_num_machines && machine_states[machine_id] == NULL);
+	tpcc_machine_state *state = new tpcc_machine_state();
+
+	state->t_warehouse = t_warehouse->clone_local();
+	state->t_district = t_district->clone_local();
+	state->t_customer = t_customer->clone_local();
+	state->t_history = t_history->clone_local();
+	state->t_neworder = t_neworder->clone_local();
+	state->t_order = t_order->clone_local();
+	state->t_orderline = t_orderline->clone_local();
+	state->t_item = t_item->clone_local();
+	state->t_stock = t_stock->clone_local();
+
+	IndexHash *item_index = static_cast<IndexHash *>(i_item);
+	state->item_part = item_index->part_count() == 1 ? 0 : machine_id;
+	state->owns_item_replica = item_index->part_count() > 1 || machine_id == 0;
+	state->sim_done = false;
+	if (state->owns_item_replica)
+		item_index->init_part(state->item_part, "ITEM_IDX");
+	static_cast<IndexHash *>(i_warehouse)->init_part(machine_id, "WAREHOUSE_IDX");
+	static_cast<IndexHash *>(i_district)->init_part(machine_id, "DISTRICT_IDX");
+	static_cast<IndexHash *>(i_customer_id)->init_part(machine_id, "CUSTOMER_ID_IDX");
+	static_cast<IndexHash *>(i_customer_last)->init_part(machine_id, "CUSTOMER_LAST_IDX");
+	static_cast<IndexHash *>(i_stock)->init_part(machine_id, "STOCK_IDX");
+	machine_states[machine_id] = state;
+}
+
+void tpcc_wl::init_machine_views(uint64_t machine_id) {
+	tpcc_machine_state *state = state_for_machine(machine_id);
+
+	state->i_item = static_cast<IndexHash *>(i_item)->clone_local(state->t_item);
+	state->i_warehouse = static_cast<IndexHash *>(i_warehouse)->clone_local(
+		state->t_warehouse);
+	state->i_district = static_cast<IndexHash *>(i_district)->clone_local(
+		state->t_district);
+	state->i_customer_id = static_cast<IndexHash *>(i_customer_id)->clone_local(
+		state->t_customer);
+	state->i_customer_last = static_cast<IndexHash *>(i_customer_last)->clone_local(
+		state->t_customer);
+	state->i_stock = static_cast<IndexHash *>(i_stock)->clone_local(state->t_stock);
+	printf("[DBX1000 placement] machine=%lu state=%p policy=default "
+	       "indexes=local-views tables=local-metadata\n",
+	       (unsigned long)machine_id, (void *)state);
+}
+
+tpcc_machine_state *tpcc_wl::state_for_machine(uint64_t machine_id) const {
+	assert(machine_id < g_num_machines);
+	tpcc_machine_state *state = machine_states[machine_id];
+	assert(state != NULL);
+	return state;
 }
 
 void * tpcc_wl::init_warehouse_slice(uint64_t thd_id) {
@@ -89,10 +142,12 @@ void * tpcc_wl::init_warehouse_slice(uint64_t thd_id) {
 		}
 		srand48_r(wid, tpcc_buffer[buf_idx]);
 		
-		// Thread 0 initializes the ITEM table (shared by all warehouses)
-		// Must be done after tpcc_buffer[0] is initialized, as init_tab_item() uses URand(..., 0)
-		if (thd_id == 0 && wid == 1) {
-			init_tab_item();
+		// Each machine keeps an identical read-only ITEM replica in local DRAM.
+		if (local_thd_id == 0 && offset == 0 &&
+		    state_for_machine(machine_id)->owns_item_replica) {
+			srand48_r(1, tpcc_buffer[buf_idx]);
+			init_tab_item(machine_id);
+			srand48_r(wid, tpcc_buffer[buf_idx]);
 		}
 		
 		DBX_ELOG("Thread %lu (machine %d, local_id %d) initializing warehouse %u\n",
@@ -121,10 +176,11 @@ void * tpcc_wl::init_warehouse_slice(uint64_t thd_id) {
 		}
 		srand48_r(wid, tpcc_buffer[buf_idx]);
 		
-		// Thread 0 initializes the ITEM table (shared by all warehouses)
-		// Must be done after tpcc_buffer[0] is initialized, as init_tab_item() uses URand(..., 0)
-		if (thd_id == 0 && wid == 1) {
-			init_tab_item();
+		if (local_thd_id == 0 && wid == (uint32_t)local_wh_start &&
+		    state_for_machine(machine_id)->owns_item_replica) {
+			srand48_r(1, tpcc_buffer[buf_idx]);
+			init_tab_item(machine_id);
+			srand48_r(wid, tpcc_buffer[buf_idx]);
 		}
 		
 		DBX_ELOG("Thread %lu initializing warehouse %u\n", thd_id, wid);
@@ -204,34 +260,42 @@ RC tpcc_wl::get_txn_man(txn_man *& txn_manager, thread_t * h_thd) {
 }
 
 // TODO ITEM table is assumed to be in partition 0
-void tpcc_wl::init_tab_item() {
+void tpcc_wl::init_tab_item(uint64_t machine_id) {
+	tpcc_machine_state *state = state_for_machine(machine_id);
+	uint64_t random_id = get_local_wh_start(machine_id) - 1;
+	assert(state->owns_item_replica);
 	for (UInt32 i = 1; i <= g_max_items; i++) {
 		row_t * row;
 		uint64_t row_id;
-		t_item->get_new_row(row, 0, row_id);
+		state->t_item->get_new_row(row, state->item_part, row_id);
 		row->set_primary_key(i);
 		row->set_value(I_ID, i);
-		row->set_value(I_IM_ID, URand(1L,10000L, 0));
+		row->set_value(I_IM_ID, URand(1L,10000L, random_id));
 		char name[24];
-		MakeAlphaString(14, 24, name, 0);
+		MakeAlphaString(14, 24, name, random_id);
 		row->set_value(I_NAME, name);
-		row->set_value(I_PRICE, URand(1, 100, 0));
+		row->set_value(I_PRICE, URand(1, 100, random_id));
 		char data[ITEM_I_DATA_LEN];
-		MakeAlphaString(26, ITEM_I_DATA_LEN, data, 0);
+		MakeAlphaString(26, ITEM_I_DATA_LEN, data, random_id);
 		// TODO in TPCC, "original" should start at a random position
-		if (RAND(10, 0) == 0) 
+		if (RAND(10, random_id) == 0)
 			strcpy(data, "original");		
 		row->set_value(I_DATA, data);
 		
-		index_insert(i_item, i, row, 0);
+		index_insert(state->i_item, i, row, state->item_part);
 	}
+	printf("[DBX1000 placement] machine=%lu table=ITEM rows=%u "
+	       "policy=default replica=local\n",
+	       (unsigned long)machine_id, g_max_items);
 }
 
 void tpcc_wl::init_tab_wh(uint32_t wid) {
 	assert(wid >= 1 && wid <= g_num_wh);
+	uint64_t part_id = wh_to_part(wid);
+	tpcc_machine_state *machine_state = state_for_machine(part_id);
 	row_t * row;
 	uint64_t row_id;
-	t_warehouse->get_new_row(row, 0, row_id);
+	machine_state->t_warehouse->get_new_row(row, part_id, row_id);
 	row->set_primary_key(wid);
 
 	row->set_value(W_ID, wid);
@@ -256,15 +320,17 @@ void tpcc_wl::init_tab_wh(uint32_t wid) {
 	row->set_value(W_TAX, tax);
 	row->set_value(W_YTD, w_ytd);
 	
-	index_insert(i_warehouse, wid, row, wh_to_part(wid));
+	index_insert(machine_state->i_warehouse, wid, row, part_id);
 	return;
 }
 
 void tpcc_wl::init_tab_dist(uint64_t wid) {
+	uint64_t part_id = wh_to_part(wid);
+	tpcc_machine_state *machine_state = state_for_machine(part_id);
 	for (uint64_t did = 1; did <= DIST_PER_WARE; did++) {
 		row_t * row;
 		uint64_t row_id;
-		t_district->get_new_row(row, 0, row_id);
+		machine_state->t_district->get_new_row(row, part_id, row_id);
 		row->set_primary_key(did);
 		
 		row->set_value(D_ID, did);
@@ -291,16 +357,17 @@ void tpcc_wl::init_tab_dist(uint64_t wid) {
 		row->set_value(D_YTD, w_ytd);
 		row->set_value(D_NEXT_O_ID, 3001);
 		
-		index_insert(i_district, distKey(did, wid), row, wh_to_part(wid));
+		index_insert(machine_state->i_district, distKey(did, wid), row, part_id);
 	}
 }
 
 void tpcc_wl::init_tab_stock(uint64_t wid) {
-	
+	uint64_t part_id = wh_to_part(wid);
+	tpcc_machine_state *machine_state = state_for_machine(part_id);
 	for (UInt32 sid = 1; sid <= g_max_items; sid++) {
 		row_t * row;
 		uint64_t row_id;
-		t_stock->get_new_row(row, 0, row_id);
+		machine_state->t_stock->get_new_row(row, part_id, row_id);
 		row->set_primary_key(sid);
 		row->set_value(S_I_ID, sid);
 		row->set_value(S_W_ID, wid);
@@ -331,16 +398,18 @@ void tpcc_wl::init_tab_stock(uint64_t wid) {
 		}
 		row->set_value(S_DATA, s_data);
 #endif
-		index_insert(i_stock, stockKey(sid, wid), row, wh_to_part(wid));
+		index_insert(machine_state->i_stock, stockKey(sid, wid), row, part_id);
 	}
 }
 
 void tpcc_wl::init_tab_cust(uint64_t did, uint64_t wid) {
 	assert(g_cust_per_dist >= 1000);
+	uint64_t part_id = wh_to_part(wid);
+	tpcc_machine_state *machine_state = state_for_machine(part_id);
 	for (UInt32 cid = 1; cid <= g_cust_per_dist; cid++) {
 		row_t * row;
 		uint64_t row_id;
-		t_customer->get_new_row(row, 0, row_id);
+		machine_state->t_customer->get_new_row(row, part_id, row_id);
 		row->set_primary_key(cid);
 
 		row->set_value(C_ID, cid);		
@@ -394,16 +463,18 @@ void tpcc_wl::init_tab_cust(uint64_t did, uint64_t wid) {
 		row->set_value(C_PAYMENT_CNT, 1);
 		uint64_t key;
 		key = custNPKey(c_last, did, wid);
-		index_insert(i_customer_last, key, row, wh_to_part(wid));
+		index_insert(machine_state->i_customer_last, key, row, part_id);
 		key = custKey(cid, did, wid);
-		index_insert(i_customer_id, key, row, wh_to_part(wid));
+		index_insert(machine_state->i_customer_id, key, row, part_id);
 	}
 }
 
 void tpcc_wl::init_tab_hist(uint64_t c_id, uint64_t d_id, uint64_t w_id) {
+	uint64_t part_id = wh_to_part(w_id);
+	tpcc_machine_state *machine_state = state_for_machine(part_id);
 	row_t * row;
 	uint64_t row_id;
-	t_history->get_new_row(row, 0, row_id);
+	machine_state->t_history->get_new_row(row, part_id, row_id);
 	row->set_primary_key(0);
 	row->set_value(H_C_ID, c_id);
 	row->set_value(H_C_D_ID, d_id);
@@ -421,12 +492,14 @@ void tpcc_wl::init_tab_hist(uint64_t c_id, uint64_t d_id, uint64_t w_id) {
 }
 
 void tpcc_wl::init_tab_order(uint64_t did, uint64_t wid) {
+	uint64_t part_id = wh_to_part(wid);
+	tpcc_machine_state *machine_state = state_for_machine(part_id);
 	uint64_t perm[g_cust_per_dist]; 
 	init_permutation(perm, wid); /* initialize permutation of customer numbers */
 	for (UInt32 oid = 1; oid <= g_cust_per_dist; oid++) {
 		row_t * row;
 		uint64_t row_id;
-		t_order->get_new_row(row, 0, row_id);
+		machine_state->t_order->get_new_row(row, part_id, row_id);
 		row->set_primary_key(oid);
 		uint64_t o_ol_cnt = 1;
 		uint64_t cid = perm[oid - 1]; //get_permutation();
@@ -447,7 +520,7 @@ void tpcc_wl::init_tab_order(uint64_t did, uint64_t wid) {
 		// ORDER-LINE	
 #if !TPCC_SMALL
 		for (uint32_t ol = 1; ol <= o_ol_cnt; ol++) {
-			t_orderline->get_new_row(row, 0, row_id);
+			machine_state->t_orderline->get_new_row(row, part_id, row_id);
 			row->set_value(OL_O_ID, oid);
 			row->set_value(OL_D_ID, did);
 			row->set_value(OL_W_ID, wid);
@@ -469,7 +542,7 @@ void tpcc_wl::init_tab_order(uint64_t did, uint64_t wid) {
 #endif
 		// NEW ORDER
 		if (oid > 2100) {
-			t_neworder->get_new_row(row, 0, row_id);
+			machine_state->t_neworder->get_new_row(row, part_id, row_id);
 			row->set_value(NO_O_ID, oid);
 			row->set_value(NO_D_ID, did);
 			row->set_value(NO_W_ID, wid);
@@ -519,7 +592,7 @@ void * tpcc_wl::threadInitWarehouse(void * This) {
 	srand48_r(wid, tpcc_buffer[tid]);
 	
 	if (tid == 0)
-		wl->init_tab_item();
+		wl->init_tab_item(0);
 	wl->init_tab_wh( wid );
 	wl->init_tab_dist( wid );
 	wl->init_tab_stock( wid );

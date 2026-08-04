@@ -1,18 +1,42 @@
 #include "global.h"	
 #include "index_hash.h"
 #include "mem_alloc.h"
+#include "placement.h"
 #include "table.h"
 
 RC IndexHash::init(uint64_t bucket_cnt, int part_cnt) {
 	_bucket_cnt = bucket_cnt;
+	_part_cnt = part_cnt;
+	assert(part_cnt > 0 && bucket_cnt >= (uint64_t)part_cnt);
 	_bucket_cnt_per_part = bucket_cnt / part_cnt;
-	_buckets = new BucketHeader * [part_cnt];
-	for (int i = 0; i < part_cnt; i++) {
-		_buckets[i] = (BucketHeader *) _mm_malloc(sizeof(BucketHeader) * _bucket_cnt_per_part, 64);
-		for (uint32_t n = 0; n < _bucket_cnt_per_part; n ++)
-			_buckets[i][n].init();
-	}
+	_buckets = static_cast<BucketHeader **>(
+		dbx_shared_calloc(part_cnt, sizeof(*_buckets)));
 	return RCOK;
+}
+
+void IndexHash::init_part(uint64_t part_id, const char *name) {
+	assert(part_id < _part_cnt && _buckets[part_id] == NULL);
+	size_t bytes = sizeof(BucketHeader) * _bucket_cnt_per_part;
+	_buckets[part_id] = static_cast<BucketHeader *>(
+		dbx_default_calloc(_bucket_cnt_per_part, sizeof(BucketHeader)));
+	printf("[DBX1000 placement] machine=%lu index=%s buckets=%p "
+	       "bytes=%lu policy=default initialized=local\n",
+	       (unsigned long)part_id, name, (void *)_buckets[part_id],
+	       (unsigned long)bytes);
+}
+
+IndexHash *IndexHash::clone_local(table_t *local_table) const {
+	IndexHash *copy = new IndexHash;
+	copy->_bucket_cnt = _bucket_cnt;
+	copy->_bucket_cnt_per_part = _bucket_cnt_per_part;
+	copy->_part_cnt = _part_cnt;
+	copy->_buckets = new BucketHeader *[_part_cnt];
+	for (uint64_t part = 0; part < _part_cnt; ++part) {
+		assert(_buckets[part] != NULL);
+		copy->_buckets[part] = _buckets[part];
+	}
+	copy->table = local_table;
+	return copy;
 }
 
 RC 

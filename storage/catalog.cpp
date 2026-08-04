@@ -1,13 +1,42 @@
 #include "catalog.h"
 #include "global.h"
 #include "helper.h"
+#include "placement.h"
 
 void 
 Catalog::init(const char * table_name, int field_cnt) {
-	this->table_name = table_name;
+	size_t name_len = strlen(table_name) + 1;
+	char *shared_name = static_cast<char *>(dbx_shared_alloc(name_len));
+	memcpy(shared_name, table_name, name_len);
+	this->table_name = shared_name;
 	this->field_cnt = 0;
-	this->_columns = new Column [field_cnt];
+	this->_columns = static_cast<Column *>(
+		dbx_shared_calloc(field_cnt, sizeof(Column)));
+	for (int i = 0; i < field_cnt; ++i) {
+		this->_columns[i].type = static_cast<char *>(dbx_shared_alloc(80));
+		this->_columns[i].name = static_cast<char *>(dbx_shared_alloc(80));
+	}
 	this->tuple_size = 0;
+}
+
+Catalog *Catalog::clone_local() const {
+	Catalog *copy = new Catalog;
+	size_t name_len = strlen(table_name) + 1;
+	char *local_name = new char[name_len];
+
+	memcpy(local_name, table_name, name_len);
+	copy->table_name = local_name;
+	copy->field_cnt = field_cnt;
+	copy->tuple_size = tuple_size;
+	copy->_columns = new Column[field_cnt];
+	for (UInt32 i = 0; i < field_cnt; ++i) {
+		copy->_columns[i].id = _columns[i].id;
+		copy->_columns[i].size = _columns[i].size;
+		copy->_columns[i].index = _columns[i].index;
+		strcpy(copy->_columns[i].type, _columns[i].type);
+		strcpy(copy->_columns[i].name, _columns[i].name);
+	}
+	return copy;
 }
 
 void Catalog::add_col(char * col_name, uint64_t size, char * type) {
