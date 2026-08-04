@@ -41,6 +41,7 @@ void tpcc_wl::init_table_with_worker_threads() {
 	num_wh = g_num_wh;
 	tpcc_buffer = static_cast<drand48_data **>(
 		dbx_shared_calloc(g_num_wh, sizeof(*tpcc_buffer)));
+	// Initialize all buffer pointers to NULL
 	machine_states = static_cast<tpcc_machine_state **>(
 		dbx_shared_calloc(g_num_machines, sizeof(*machine_states)));
 	next_tid = 0;
@@ -142,7 +143,8 @@ void * tpcc_wl::init_warehouse_slice(uint64_t thd_id) {
 		}
 		srand48_r(wid, tpcc_buffer[buf_idx]);
 		
-		// Each machine keeps an identical read-only ITEM replica in local DRAM.
+		// Thread 0 initializes the ITEM table (shared by all warehouses)
+		// Must be done after tpcc_buffer[0] is initialized, as init_tab_item() uses URand(..., 0)
 		if (local_thd_id == 0 && offset == 0 &&
 		    state_for_machine(machine_id)->owns_item_replica) {
 			srand48_r(1, tpcc_buffer[buf_idx]);
@@ -176,6 +178,8 @@ void * tpcc_wl::init_warehouse_slice(uint64_t thd_id) {
 		}
 		srand48_r(wid, tpcc_buffer[buf_idx]);
 		
+		// Thread 0 initializes the ITEM table (shared by all warehouses)
+		// Must be done after tpcc_buffer[0] is initialized, as init_tab_item() uses URand(..., 0)
 		if (local_thd_id == 0 && wid == (uint32_t)local_wh_start &&
 		    state_for_machine(machine_id)->owns_item_replica) {
 			srand48_r(1, tpcc_buffer[buf_idx]);

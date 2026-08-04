@@ -111,7 +111,7 @@ RC workload::init_schema(string schema_file) {
 			else if (tname == "DISTRICT")  est_keys = (uint64_t)DIST_PER_WARE * g_num_wh;
 			else if (tname == "WAREHOUSE") est_keys = (uint64_t)g_num_wh;
 			else                           est_keys = (uint64_t)stoi( items[1] ) * part_cnt;
-			// Floor at the schema-provided count (x part_cnt); grow to about one key per bucket when scaled up.
+			// Floor at the schema-provided count (×part_cnt); grow to ~1 key/bucket when scaled up.
 			uint64_t bucket_cnt = (uint64_t)stoi( items[1] ) * part_cnt;
 			if (est_keys > bucket_cnt) bucket_cnt = est_keys;
 			index->init(part_cnt, tables[tname], bucket_cnt);
@@ -147,3 +147,4 @@ void workload::index_insert(INDEX * index, uint64_t key, row_t * row, int64_t pa
 
     assert( index->index_insert(key, m_item, pid) == RCOK );
 }
+

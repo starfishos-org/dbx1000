@@ -493,12 +493,10 @@ void thread_t::do_exec() {
 #else
 		if (txn_cnt >= MAX_TXN_PER_PART) {
 			assert(txn_cnt == MAX_TXN_PER_PART);
-			if (!ATOM_CAS(_wl->sim_done, false, true))
+	        if( !ATOM_CAS(_wl->sim_done, false, true) )
 				assert( _wl->sim_done);
 			__atomic_store_n(local_sim_done, true, __ATOMIC_RELEASE);
 		}
-		// Cross-machine completion remains shared, but each machine amortizes
-		// that CXL read and lets its workers poll a local DRAM cache line.
 		if ((txn_cnt & 63) == 0 &&
 		    __atomic_load_n(&_wl->sim_done, __ATOMIC_ACQUIRE))
 			__atomic_store_n(local_sim_done, true, __ATOMIC_RELEASE);
