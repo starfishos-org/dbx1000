@@ -79,7 +79,9 @@ enum WorkPhase {
 	PHASE_WORKLOAD_INIT,
 	PHASE_QUERY_INIT,
 	PHASE_WARMUP,
+	PHASE_CXL_SNAPSHOT,
 	PHASE_EXEC,
+	PHASE_CXL_VALIDATE,
 	PHASE_EXIT
 };
 
@@ -205,4 +207,3 @@ int
 srand48_r (long int seedval, struct drand48_data *buffer);
 
 #endif
-

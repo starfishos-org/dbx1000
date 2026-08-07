@@ -23,12 +23,14 @@ row_t::init(table_t * host_table, uint64_t part_id, uint64_t row_id) {
 	Catalog * schema = host_table->get_schema();
 	int tuple_size = schema->get_tuple_size();
 	data = (char *) _mm_malloc(sizeof(char) * tuple_size, 64);
+	cxlprof_observe_alloc(data, sizeof(char) * tuple_size);
 	return RCOK;
 }
 void 
 row_t::init(int size) 
 {
 	data = (char *) _mm_malloc(size, 64);
+	cxlprof_observe_alloc(data, size);
 }
 
 RC 
@@ -84,11 +86,13 @@ void row_t::set_value(int id, void * ptr) {
 	int datasize = get_schema()->get_field_size(id);
 	int pos = get_schema()->get_field_index(id);
 	memcpy( &data[pos], ptr, datasize);
+	cxlprof_note(&data[pos], datasize);
 }
 
 void row_t::set_value(int id, void * ptr, int size) {
 	int pos = get_schema()->get_field_index(id);
 	memcpy( &data[pos], ptr, size);
+	cxlprof_note(&data[pos], size);
 }
 
 void row_t::set_value(const char * col_name, void * ptr) {
@@ -110,18 +114,25 @@ GET_VALUE(SInt32);
 
 char * row_t::get_value(int id) {
 	int pos = get_schema()->get_field_index(id);
+	cxlprof_touch_and_note(&data[pos], get_schema()->get_field_size(id));
 	return &data[pos];
 }
 
 char * row_t::get_value(char * col_name) {
-	uint64_t pos = get_schema()->get_field_index(col_name);
+	uint64_t id = get_schema()->get_field_id(col_name);
+	uint64_t pos = get_schema()->get_field_index((int)id);
+	cxlprof_touch_and_note(&data[pos], get_schema()->get_field_size((int)id));
 	return &data[pos];
 }
 
-char * row_t::get_data() { return data; }
+char * row_t::get_data() {
+	cxlprof_touch_and_note(data, get_schema()->get_tuple_size());
+	return data;
+}
 
 void row_t::set_data(char * data, uint64_t size) { 
 	memcpy(this->data, data, size);
+	cxlprof_note(this->data, size);
 }
 // copy from the src to this
 void row_t::copy(row_t * src) {
@@ -308,4 +319,3 @@ void row_t::return_row(access_t type, txn_man * txn, row_t * row) {
 	assert(false);
 #endif
 }
-

@@ -2,6 +2,7 @@
 
 #include <cassert>
 #include "global.h"
+#include "cxl_access_prof.h"
 
 #define DECL_SET_VALUE(type) \
 	void set_value(int col_id, type value);
@@ -18,6 +19,7 @@
 	void row_t::get_value(int col_id, type & value) {\
 		int pos = get_schema()->get_field_index(col_id);\
 		value = *(type *)&data[pos];\
+		cxlprof_note(&data[pos], sizeof(type));\
 	}
 
 class table_t;

@@ -21,6 +21,8 @@ extern "C" {
 }
 #endif
 
+#include "cxl_access_prof.h"
+
 // defined in parser.cpp
 void parser(int argc, char * argv[]);
 
@@ -64,6 +66,7 @@ int main(int argc, char* argv[])
 	
 	uint64_t thd_cnt = g_thread_cnt;
 	pthread_t p_thds[thd_cnt];
+	int cxlprof_validation_status = 0;
 	
 	// query_queue should be the last one to be initialized!!!
 	// because it collects txn latency
@@ -146,6 +149,36 @@ int main(int argc, char* argv[])
 		pthread_barrier_wait(&phase_barrier);  // Wait for workers to complete
 		DBX_LOG("Phase 2: WARMUP finished!\n");
 	}
+
+	/*
+	 * Snapshot page placement between warmup and the timed phase.  The first
+	 * worker to arrive on each machine claims that machine's snapshot; the
+	 * remaining local workers wait.  Completion of the worker phase guarantees
+	 * that all page tables have been sampled before counters are cleared and
+	 * measurement is enabled.  During execution, DRAM-to-CXL migration paths
+	 * update these bitmaps before the faulting row access is classified.  A
+	 * second snapshot after execution validates the live updates.
+	 */
+	#if CXL_ACCESS_PROF_ACTIVE
+	int cxlprof_status = cxlprof_prepare_snapshot("post-warmup");
+	if (cxlprof_status == 0) {
+		DBX_LOG("Phase 2.5: CXL bitmap snapshot start!\n");
+		current_work_phase.store(PHASE_CXL_SNAPSHOT);
+		pthread_barrier_wait(&phase_barrier);  // Release workers to snapshot
+		pthread_barrier_wait(&phase_barrier);  // Wait for all snapshots
+		cxlprof_status = cxlprof_start_measurement("post-warmup");
+		DBX_LOG("Phase 2.5: CXL bitmap snapshot finished!\n");
+	}
+	if (cxlprof_status != 0) {
+		printf("[cxlprof] post-warmup: refusing to start measurement "
+		       "without all machine bitmaps\n");
+		current_work_phase.store(PHASE_EXIT);
+		pthread_barrier_wait(&phase_barrier);
+		for (uint32_t i = 0; i < thd_cnt; i++)
+			pthread_join(p_thds[i], NULL);
+		return 1;
+	}
+	#endif
 	
 	warmup_finish = true;
 	pthread_barrier_init( &warmup_bar, NULL, g_thread_cnt );
@@ -171,6 +204,20 @@ int main(int argc, char* argv[])
 	DBX_LOG("[Main] Waiting for workers to complete EXEC\n");
 	pthread_barrier_wait(&phase_barrier);  // Wait for workers to complete
 	int64_t endtime = get_server_clock();
+
+	cxlprof_report("exec");
+
+	#if CXL_ACCESS_PROF_ACTIVE
+	cxlprof_validation_status = cxlprof_prepare_validation("post-exec");
+	if (cxlprof_validation_status == 0) {
+		current_work_phase.store(PHASE_CXL_VALIDATE);
+		pthread_barrier_wait(&phase_barrier);
+		pthread_barrier_wait(&phase_barrier);
+		cxlprof_validation_status = cxlprof_finish_snapshot("post-exec");
+	}
+	if (cxlprof_validation_status != 0)
+		printf("[cxlprof] post-exec: live bitmap validation FAILED\n");
+	#endif
 
 	#ifdef CHCORE
 		// Steady-state footprint: CXL/shared usage AFTER the measurement phase
@@ -198,7 +245,7 @@ int main(int argc, char* argv[])
 		((TestWorkload *)m_wl)->summarize();
 	}
 	printf("done\n");
-	return 0;
+	return cxlprof_validation_status == 0 ? 0 : 1;
 }
 
 void * f(void * id) {

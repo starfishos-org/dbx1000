@@ -14,6 +14,7 @@
 #include "test.h"
 #include "ycsb.h"
 #include "tpcc.h"
+#include "cxl_access_prof.h"
 
 void thread_t::init(uint64_t thd_id, workload * workload) {
 	_thd_id = thd_id;
@@ -81,10 +82,20 @@ RC thread_t::run() {
 				do_warmup();
 				DBX_ELOG( "[Thread %lu] Finished WARMUP\n", get_thd_id());
 				break;
+			case PHASE_CXL_SNAPSHOT:
+				DBX_ELOG( "[Thread %lu] Starting CXL_SNAPSHOT\n", get_thd_id());
+				cxlprof_snapshot_local("post-warmup");
+				DBX_ELOG( "[Thread %lu] Finished CXL_SNAPSHOT\n", get_thd_id());
+				break;
 			case PHASE_EXEC:
 				DBX_ELOG( "[Thread %lu] Starting EXEC\n", get_thd_id());
 				do_exec();
 				DBX_ELOG( "[Thread %lu] Finished EXEC\n", get_thd_id());
+				break;
+			case PHASE_CXL_VALIDATE:
+				DBX_ELOG( "[Thread %lu] Starting CXL_VALIDATE\n", get_thd_id());
+				cxlprof_snapshot_local("post-exec");
+				DBX_ELOG( "[Thread %lu] Finished CXL_VALIDATE\n", get_thd_id());
 				break;
 			default:
 				DBX_ELOG( "[Thread %lu] Unknown phase %d\n", get_thd_id(), (int)phase);
