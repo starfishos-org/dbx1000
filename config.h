@@ -22,7 +22,7 @@
 #define CPU_FREQ 					2 	// in GHz/s
 
 // # of transactions to run for warmup
-#define WARMUP			880000
+#define WARMUP			7040000
 // YCSB or TPCC
 #define WORKLOAD 					TPCC
 // print the transaction latency distribution
@@ -150,7 +150,7 @@
 // are not modeled.
 #define TPCC_ACCESS_ALL 			false 
 #define WH_UPDATE					true
-#define NUM_WH			8
+#define NUM_WH			64
 // Skip init of tables never accessed during execution (ORDER, ORDER-LINE, NEW-ORDER, HISTORY).
 // They have no index and are only touched by inserts (disabled), so skipping their load is safe.
 // Removes DRAM ballast (ORDER-LINE alone is the largest table) to raise the CXL/DRAM ratio.
@@ -167,7 +167,7 @@ extern TPCCTxnType 					g_tpcc_txn_type;
 //#define TXN_TYPE					TPCC_ALL
 #define PERC_PAYMENT 				0.5
 #define USE_TRANSACTION_CROSS_WAREHOUSE_RATIO			true
-#define PERC_CROSS_WAREHOUSE_TXN			10
+#define PERC_CROSS_WAREHOUSE_TXN			15
 // Legacy per-access knobs remain authoritative unless the explicit
 // transaction-level mode above is enabled by the camera-ready sweep.
 #define PERC_REMOTE_PAYMENT		80
